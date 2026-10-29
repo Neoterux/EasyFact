@@ -2,7 +2,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- D-05: the device-clock probe reads the HTTP Date header of the SRI test host. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- D-08: the platform BiometricPrompt methods require it. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
     <application
+        android:name=".EasyFactApp"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
@@ -10,6 +16,11 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.EasyFact" />
+        android:theme="@style/Theme.EasyFact">
+
+        <!-- Single-process app: Room's multi-instance invalidation service is never used. -->
+        <service android:name="androidx.room3.MultiInstanceInvalidationService" tools:node="remove" />
+
+    </application>
 
 </manifest>
