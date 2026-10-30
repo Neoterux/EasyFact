@@ -300,10 +300,49 @@ class CertificateVault @Inject constructor(
         }
     }
 
-    // Removal and the orphan sweep are filled in by the second task of plan 04-09.
-    private suspend fun removeLocked(): Outcome<Unit, VaultError> = Outcome.Ok(Unit)
+    private suspend fun removeLocked(): Outcome<Unit, VaultError> {
+        val row = when (val read = readRow()) {
+            is Outcome.Ok -> read.value ?: return Outcome.Ok(Unit)
+            is Outcome.Err -> return read
+        }
+        // The pointer goes first: a crash after this leaves only orphans, which the sweep removes, never a row that
+        // points at a file or key already gone.
+        try {
+            withContext(NonCancellable) { dao.clear() }
+        } catch (e: Exception) {
+            rethrowCancellation(e)
+            return Outcome.Err(VaultError.StorageFailed(VaultStage.COMMIT))
+        }
+        discard(row)
+        logger.info(TAG, "certificate removed")
+        return Outcome.Ok(Unit)
+    }
 
-    private suspend fun sweepLocked() = Unit
+    private suspend fun sweepLocked() {
+        val row = try {
+            dao.get()
+        } catch (e: Exception) {
+            rethrowCancellation(e)
+            // Without the row nothing can be called an orphan: sweeping blind could delete the live certificate.
+            return
+        }
+        val keepFile = row?.fileName
+        val keepKeys = setOfNotNull(row?.innerKeyAlias, row?.outerKeyAlias)
+        var removed = 0
+        for (name in files.list()) {
+            if (name != keepFile) {
+                files.delete(name)
+                removed++
+            }
+        }
+        for (alias in keys.aliases()) {
+            if (PasswordSealing.isVaultAlias(alias) && alias !in keepKeys) {
+                keys.delete(alias)
+                removed++
+            }
+        }
+        if (removed > 0) logger.info(TAG, "swept $removed orphaned vault items")
+    }
 
     /** Seals [password] under [innerCipher] (already authenticated), then seals the result under [outerKey]. */
     private fun sealPassword(
