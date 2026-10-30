@@ -19,25 +19,24 @@ package com.neoterux.easyfact.feature.setup.ui
 
 import android.content.res.Configuration
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
@@ -57,20 +56,26 @@ fun SetupHubRoute(onOpen: (SetupItem) -> Unit, viewModel: SetupHubViewModel = hi
     SetupHubScreen(state = state, onOpen = onOpen)
 }
 
-/** The setup hub: a title and one large row per setup item. */
+/**
+ * The setup hub: a title and one Material 3 [ListItem] per setup item, in one scrolling column.
+ *
+ * The column is the screen's only scroll container (LD-7): rows grow with the font scale and the whole hub scrolls
+ * together at the largest size, where a fixed column would run off the screen. Rows keep the stock [ListItem]
+ * styles, the title as the headline and the status under it.
+ */
 @Composable
 fun SetupHubScreen(state: SetupHubUiState, onOpen: (SetupItem) -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 16.dp),
+            .verticalScroll(rememberScrollState()),
     ) {
         Text(
             text = stringResource(R.string.setup_hub_title),
             style = MaterialTheme.typography.headlineMedium,
             modifier = Modifier
-                .padding(vertical = 16.dp)
+                .padding(horizontal = 16.dp, vertical = 16.dp)
                 .semantics { heading() },
         )
         for (row in state.rows) {
@@ -82,24 +87,13 @@ fun SetupHubScreen(state: SetupHubUiState, onOpen: (SetupItem) -> Unit) {
 
 @Composable
 private fun SetupRow(row: SetupRowUi, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(row.title),
-            style = MaterialTheme.typography.titleLarge,
-        )
-        Text(
-            text = stringResource(row.status),
-            style = MaterialTheme.typography.titleMedium,
-        )
-    }
+    ListItem(
+        headlineContent = { Text(text = stringResource(row.title)) },
+        supportingContent = {
+            Text(text = stringResource(row.status), style = MaterialTheme.typography.labelLarge)
+        },
+        modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
+    )
 }
 
 private fun previewRows(issuerStatus: Int, issuerPassed: Boolean) = listOf(

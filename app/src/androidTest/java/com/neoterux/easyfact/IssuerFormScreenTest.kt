@@ -117,7 +117,7 @@ class IssuerFormScreenTest {
     }
 
     @Test
-    fun theSaveButtonIsAtLeast56DpHighAndReportsTheTap() {
+    fun theSaveButtonHasTheStockTouchTargetAndReportsTheTap() {
         var taps = 0
         val actions = IssuerFormActions(
             onFieldChange = { _, _ -> },
@@ -130,7 +130,7 @@ class IssuerFormScreenTest {
 
         show(IssuerFormUiState(loaded = true), actions)
 
-        composeRule.onNodeWithTag(IssuerFormTags.SAVE).performScrollTo().assertHeightIsAtLeast(56.dp).performClick()
+        composeRule.onNodeWithTag(IssuerFormTags.SAVE).performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
         assertEquals(1, taps)
     }
 

@@ -99,7 +99,8 @@ class IssuerFormActions(
     }
 }
 
-private val MinTouchHeight = 56.dp
+/** The Material 3 minimum touch target; only the hand-made toggleable and selectable rows need it stated. */
+private val MinRowTouchHeight = 48.dp
 
 @Composable
 fun IssuerFormRoute(onDone: () -> Unit, viewModel: IssuerFormViewModel = hiltViewModel()) {
@@ -247,14 +248,10 @@ fun IssuerFormScreen(state: IssuerFormUiState, actions: IssuerFormActions) {
             enabled = !state.saving,
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = MinTouchHeight)
                 .padding(bottom = 16.dp)
                 .testTag(IssuerFormTags.SAVE),
         ) {
-            Text(
-                text = stringResource(if (state.saving) R.string.issuer_saving else R.string.issuer_save),
-                style = MaterialTheme.typography.titleMedium,
-            )
+            Text(text = stringResource(if (state.saving) R.string.issuer_saving else R.string.issuer_save))
         }
     }
 }
@@ -282,7 +279,6 @@ private fun IssuerTextField(
         textStyle = MaterialTheme.typography.bodyLarge,
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = MinTouchHeight)
             .testTag(IssuerFormTags.field(field)),
     )
 }
@@ -298,7 +294,7 @@ private fun SwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = MinTouchHeight)
+            .heightIn(min = MinRowTouchHeight)
             .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
             .padding(vertical = 4.dp)
             .testTag(tag),
@@ -339,7 +335,7 @@ private fun RimpeOption(legend: RimpeLegend, selected: Boolean, onSelect: () -> 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = MinTouchHeight)
+            .heightIn(min = MinRowTouchHeight)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
             .padding(vertical = 4.dp)
             .testTag(IssuerFormTags.rimpe(legend)),
@@ -382,10 +378,10 @@ private fun PrefillCard(offer: PrefillOffer, onAccept: () -> Unit, onDismiss: ()
             offer.ruc?.let {
                 Text(text = stringResource(R.string.issuer_prefill_ruc, it), style = MaterialTheme.typography.bodyLarge)
             }
-            Button(onClick = onAccept, modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchHeight)) {
+            Button(onClick = onAccept, modifier = Modifier.fillMaxWidth()) {
                 Text(text = stringResource(R.string.issuer_prefill_accept))
             }
-            OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().heightIn(min = MinTouchHeight)) {
+            OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
                 Text(text = stringResource(R.string.issuer_prefill_dismiss))
             }
         }
