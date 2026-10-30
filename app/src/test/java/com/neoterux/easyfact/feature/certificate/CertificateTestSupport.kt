@@ -26,7 +26,9 @@ import com.neoterux.easyfact.invoicing.result.Outcome
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -64,9 +66,14 @@ class CertificateRig(
 
     val viewModel = CertificateViewModel(vaultRig.vault, source, vaultRig.clock, vaultRig.pinPolicy)
 
-    /** Stops the state holder before the database it reads is closed, then restores the main dispatcher. */
+    /**
+     * Stops the state holder and waits for its work to finish before the database it reads is closed, then restores
+     * the main dispatcher. Joining matters: a cancelled `withContext(Dispatchers.IO)` still resumes onto the main
+     * dispatcher, and resetting Main before it does throws on a worker thread, which the next `runTest` in the same
+     * JVM then reports as `UncaughtExceptionsBeforeTest`.
+     */
     fun close() {
-        viewModel.viewModelScope.cancel()
+        runBlocking { viewModel.viewModelScope.coroutineContext.job.cancelAndJoin() }
         vaultRig.close()
         Dispatchers.resetMain()
     }
