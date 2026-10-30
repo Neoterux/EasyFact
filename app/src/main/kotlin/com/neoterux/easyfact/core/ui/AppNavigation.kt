@@ -41,6 +41,7 @@ import androidx.navigation3.ui.NavDisplay
 import com.neoterux.easyfact.data.repository.EnvironmentRepository
 import com.neoterux.easyfact.feature.certificate.ui.CertificateRoute
 import com.neoterux.easyfact.feature.issuer.ui.IssuerFormRoute
+import com.neoterux.easyfact.feature.sequentials.ui.SequentialsRoute
 import com.neoterux.easyfact.feature.setup.ui.SetupHubRoute
 import com.neoterux.easyfact.feature.setup.ui.SetupItem
 import com.neoterux.easyfact.invoicing.mapping.Environment
@@ -65,6 +66,10 @@ data object IssuerFormKey : NavKey
 /** The certificate screen, opened from the Setup hub's certificate row. */
 @Serializable
 data object CertificateKey : NavKey
+
+/** The sequentials screen, opened from the Setup hub's numbering row. */
+@Serializable
+data object SequentialsKey : NavKey
 
 /** Holds the active environment for the app shell, which draws the test band above every destination. */
 @HiltViewModel
@@ -116,6 +121,7 @@ fun AppNavigation(viewModel: AppShellViewModel = hiltViewModel()) {
                                         when (item) {
                                             SetupItem.ISSUER -> backStack.add(IssuerFormKey)
                                             SetupItem.CERTIFICATE -> backStack.add(CertificateKey)
+                                            SetupItem.SEQUENTIALS -> backStack.add(SequentialsKey)
                                             else -> Unit
                                         }
                                     },
@@ -123,6 +129,12 @@ fun AppNavigation(viewModel: AppShellViewModel = hiltViewModel()) {
                             }
                             entry<IssuerFormKey> { IssuerFormRoute(onDone = { backStack.removeLastOrNull() }) }
                             entry<CertificateKey> { CertificateRoute(onBack = { backStack.removeLastOrNull() }) }
+                            entry<SequentialsKey> {
+                                SequentialsRoute(
+                                    onBack = { backStack.removeLastOrNull() },
+                                    onOpenIssuer = { backStack.add(IssuerFormKey) },
+                                )
+                            }
                         },
                     )
                 }

@@ -89,7 +89,7 @@ class SetupHubTracerTest {
         val state = vm.uiState.first { it.environment != null }
 
         assertEquals(Environment.TEST, state.environment)
-        assertEquals(listOf(SetupItem.ISSUER, SetupItem.CERTIFICATE, SetupItem.ENVIRONMENT), state.rows.map { it.item })
+        assertEquals(listOf(SetupItem.ISSUER, SetupItem.CERTIFICATE, SetupItem.SEQUENTIALS, SetupItem.ENVIRONMENT), state.rows.map { it.item })
         val row = state.rows.last()
         assertEquals(SetupItem.ENVIRONMENT, row.item)
         assertEquals(R.string.setup_row_environment, row.title)

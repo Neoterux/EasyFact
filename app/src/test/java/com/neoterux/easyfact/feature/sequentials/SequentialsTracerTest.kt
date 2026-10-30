@@ -87,7 +87,7 @@ class SequentialsTracerTest {
         assertNull(vm.uiState.value.message)
 
         vm.save()
-        vm.uiState.settle { it.saved }
+        vm.uiState.settle { it.saved && it.snapshot?.lastUsed == 123L }
 
         val key = rig.keyOf()
         assertEquals(123L, rig.database.lastUsed(key))

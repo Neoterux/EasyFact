@@ -90,7 +90,10 @@ private fun SetupRow(row: SetupRowUi, onClick: () -> Unit) {
     ListItem(
         headlineContent = { Text(text = stringResource(row.title)) },
         supportingContent = {
-            Text(text = stringResource(row.status), style = MaterialTheme.typography.labelLarge)
+            Text(
+                text = stringResource(row.status, *row.statusArgs.toTypedArray()),
+                style = MaterialTheme.typography.labelLarge,
+            )
         },
         modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
     )
@@ -150,4 +153,46 @@ private fun SetupHubScreenIssuerReviewPreview() {
 @Composable
 private fun SetupHubScreenEmptyPreview() {
     EasyFactTheme { Surface { SetupHubScreen(state = SetupHubUiState(), onOpen = {}) } }
+}
+
+@Preview(name = "Numeración, light", showBackground = true)
+@Preview(name = "Numeración, dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Numeración, largest font", showBackground = true, fontScale = 2f, heightDp = 900)
+private annotation class SequentialsRowPreviews
+
+private fun sequentialsPreviewState(status: Int, passed: Boolean, args: List<String> = emptyList()) =
+    previewState.copy(
+        rows = listOf(
+            SetupRowUi(SetupItem.ISSUER, R.string.setup_row_issuer, R.string.issuer_status_complete, passed = true),
+            SetupRowUi(SetupItem.SEQUENTIALS, R.string.setup_row_sequentials, status, passed, args),
+            SetupRowUi(SetupItem.ENVIRONMENT, R.string.setup_row_environment, EnvironmentLabels.name(Environment.TEST), passed = true),
+        ),
+    )
+
+@SequentialsRowPreviews
+@Composable
+private fun SetupHubSequentialsNextPreview() {
+    val state = sequentialsPreviewState(R.string.sequentials_status_next, passed = true, args = listOf("001-001-000000124"))
+    EasyFactTheme { Surface { SetupHubScreen(state = state, onOpen = {}) } }
+}
+
+@SequentialsRowPreviews
+@Composable
+private fun SetupHubSequentialsNotConfiguredPreview() {
+    val state = sequentialsPreviewState(R.string.sequentials_status_not_configured, passed = false)
+    EasyFactTheme { Surface { SetupHubScreen(state = state, onOpen = {}) } }
+}
+
+@SequentialsRowPreviews
+@Composable
+private fun SetupHubSequentialsReviewPreview() {
+    val state = sequentialsPreviewState(R.string.sequentials_status_review, passed = false)
+    EasyFactTheme { Surface { SetupHubScreen(state = state, onOpen = {}) } }
+}
+
+@SequentialsRowPreviews
+@Composable
+private fun SetupHubSequentialsNeedsIssuerPreview() {
+    val state = sequentialsPreviewState(R.string.sequentials_status_needs_issuer, passed = false)
+    EasyFactTheme { Surface { SetupHubScreen(state = state, onOpen = {}) } }
 }

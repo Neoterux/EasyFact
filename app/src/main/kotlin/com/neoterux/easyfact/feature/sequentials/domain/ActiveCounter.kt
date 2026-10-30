@@ -22,8 +22,13 @@ import com.neoterux.easyfact.data.repository.IssuerRepository
 import com.neoterux.easyfact.invoicing.setup.CounterKey
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 
 /** The counter the user edits and the hub reports on, and what is known about it. */
 sealed interface ActiveCounterState {
@@ -49,14 +54,37 @@ sealed interface ActiveCounterState {
     data class Configured(override val key: CounterKey, override val snapshot: CounterSnapshot) : ActiveCounterState
 }
 
-/** Placeholder; the real derivation lands with the green commit. */
+/**
+ * The counter the app is working with: the active environment, a factura (`01`) and the saved issuer's
+ * establishment and emission point (D-21).
+ *
+ * Changing the establishment or the emission point on the issuer form selects another counter; the one left behind
+ * is kept untouched in storage. While no valid issuer is saved there is no counter, because its codes are unknown.
+ */
 @Singleton
 class ActiveCounter @Inject constructor(
-    @Suppress("unused") private val environments: EnvironmentRepository,
-    @Suppress("unused") private val issuer: IssuerRepository,
+    environments: EnvironmentRepository,
+    issuer: IssuerRepository,
 ) {
-    val key: Flow<CounterKey?> = flowOf(null)
 
-    fun observe(@Suppress("UNUSED_PARAMETER") setup: CounterSetup): Flow<ActiveCounterState> =
-        flowOf(ActiveCounterState.NoIssuer)
+    /** The active counter's key as the environment or the issuer changes, or `null` without a valid issuer. */
+    val key: Flow<CounterKey?> = combine(environments.activeEnvironment, issuer.observeProfile()) { environment, profile ->
+        profile?.let { CounterKey(environment, CounterKey.FACTURA, it.establishment, it.emissionPoint) }
+    }.distinctUntilChanged()
+
+    /** The active counter together with what [setup] holds for it, re-emitted whenever either changes. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observe(setup: CounterSetup): Flow<ActiveCounterState> = key.flatMapLatest { active ->
+        if (active == null) {
+            flowOf(ActiveCounterState.NoIssuer)
+        } else {
+            setup.observe(active).map { snapshot ->
+                if (snapshot == null) {
+                    ActiveCounterState.NotConfigured(active)
+                } else {
+                    ActiveCounterState.Configured(active, snapshot)
+                }
+            }
+        }
+    }
 }

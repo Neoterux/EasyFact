@@ -58,7 +58,7 @@ class IssuerFormTracerTest {
     fun aFreshDatabaseShowsAnIncompleteIssuerRowBeforeTheEnvironmentRow() = runTest {
         val state = rig.hub().uiState.awaitState { it.environment != null }
 
-        assertEquals(listOf(SetupItem.ISSUER, SetupItem.CERTIFICATE, SetupItem.ENVIRONMENT), state.rows.map { it.item })
+        assertEquals(listOf(SetupItem.ISSUER, SetupItem.CERTIFICATE, SetupItem.SEQUENTIALS, SetupItem.ENVIRONMENT), state.rows.map { it.item })
         val row = state.rows.first()
         assertEquals(R.string.setup_row_issuer, row.title)
         assertEquals(R.string.issuer_status_incomplete, row.status)

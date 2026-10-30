@@ -29,9 +29,11 @@ import com.neoterux.easyfact.feature.sequentials.domain.CounterSetup
 import com.neoterux.easyfact.feature.vault.domain.CertificateVault
 import com.neoterux.easyfact.feature.vault.domain.VaultState
 import com.neoterux.easyfact.invoicing.mapping.Environment
+import com.neoterux.easyfact.invoicing.setup.CounterHealth
 import com.neoterux.easyfact.invoicing.setup.ExpiryReminder
 import com.neoterux.easyfact.invoicing.setup.ExpiryState
 import com.neoterux.easyfact.invoicing.setup.IssuerReadiness
+import com.neoterux.easyfact.invoicing.setup.SequentialRules
 import com.neoterux.easyfact.shared.environment.EnvironmentLabels
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Clock
@@ -43,7 +45,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 
-/** The rows of the setup hub (D-01). Later plans add the issuer, certificate and sequential rows. */
+/** The rows of the setup hub (D-01). */
 enum class SetupItem { ISSUER, CERTIFICATE, SEQUENTIALS, ENVIRONMENT }
 
 /**
@@ -77,7 +79,7 @@ class SetupHubViewModel internal constructor(
     issuerReadiness: Flow<IssuerReadiness>,
     vaultState: Flow<VaultState> = flowOf(VaultState.Empty),
     clock: Clock = Clock.systemUTC(),
-    @Suppress("UNUSED_PARAMETER") counter: Flow<ActiveCounterState> = flowOf(ActiveCounterState.NoIssuer),
+    counter: Flow<ActiveCounterState> = flowOf(ActiveCounterState.NoIssuer),
 ) : ViewModel() {
 
     @Inject
@@ -96,8 +98,9 @@ class SetupHubViewModel internal constructor(
         activeCounter.observe(counterSetup),
     )
 
-    val uiState: StateFlow<SetupHubUiState> = combine(activeEnvironment, issuerReadiness, vaultState) { environment, issuer, stored ->
+    val uiState: StateFlow<SetupHubUiState> = combine(activeEnvironment, issuerReadiness, vaultState, counter) { environment, issuer, stored, activeCounter ->
         val certificate = certificateRow(stored, clock)
+        val sequentials = sequentialsRow(activeCounter)
         SetupHubUiState(
             environment = environment,
             rows = listOf(
@@ -112,6 +115,13 @@ class SetupHubViewModel internal constructor(
                     title = R.string.setup_row_certificate,
                     status = certificate.status,
                     passed = certificate.passed,
+                ),
+                SetupRowUi(
+                    item = SetupItem.SEQUENTIALS,
+                    title = R.string.setup_row_sequentials,
+                    status = sequentials.status,
+                    passed = sequentials.passed,
+                    statusArgs = sequentials.statusArgs,
                 ),
                 SetupRowUi(
                     item = SetupItem.ENVIRONMENT,
@@ -136,6 +146,33 @@ class SetupHubViewModel internal constructor(
     }
 
     private class CertificateRow(@StringRes val status: Int, val passed: Boolean)
+
+    /**
+     * The sequentials row's word and verdict. It passes only for a configured counter in healthy state; a counter
+     * that is ahead of its ledger without an acknowledgement, behind it, or used up asks to be reviewed instead of
+     * showing a next number the user could not rely on (the confirmation is plan 04-22).
+     */
+    private fun sequentialsRow(state: ActiveCounterState): SequentialsRow = when (state) {
+        ActiveCounterState.NoIssuer -> SequentialsRow(R.string.sequentials_status_needs_issuer, passed = false)
+        is ActiveCounterState.NotConfigured -> SequentialsRow(R.string.sequentials_status_not_configured, passed = false)
+        is ActiveCounterState.Configured -> when (state.snapshot.health) {
+            CounterHealth.OK -> SequentialsRow(
+                status = R.string.sequentials_status_next,
+                passed = true,
+                statusArgs = listOf(
+                    SequentialRules.preview(state.key.establishment, state.key.emissionPoint, state.snapshot.lastUsed + 1),
+                ),
+            )
+            CounterHealth.GAP, CounterHealth.DISCREPANCY, CounterHealth.EXHAUSTED ->
+                SequentialsRow(R.string.sequentials_status_review, passed = false)
+        }
+    }
+
+    private class SequentialsRow(
+        @StringRes val status: Int,
+        val passed: Boolean,
+        val statusArgs: List<String> = emptyList(),
+    )
 
     @StringRes
     private fun issuerStatus(readiness: IssuerReadiness): Int = when (readiness) {
