@@ -39,6 +39,17 @@
     <string name="certificate_mode_ask">la contraseña, que se pide cada vez</string>
     <string name="certificate_notice_saved">Su certificado quedó guardado.</string>
     <string name="certificate_check_ok">Todo en orden: su certificado se abrió correctamente.</string>
+    <string name="certificate_check_action">Comprobar acceso</string>
+    <string name="certificate_check_busy">Comprobando…</string>
+
+    <!-- Entry of the PIN or the password (SecretEntry dialog) -->
+    <string name="secret_entry_title_pin">Escriba su PIN</string>
+    <string name="secret_entry_title_password">Escriba la contraseña del certificado</string>
+    <string name="secret_entry_cancel_check">Cancelar comprobación</string>
+    <string name="secret_entry_confirm_pin">Comprobar PIN</string>
+    <string name="secret_entry_confirm_password">Comprobar contraseña</string>
+    <string name="secret_entry_cancel_upgrade">Cancelar cambio</string>
+    <string name="secret_entry_confirm_upgrade">Usar bloqueo de pantalla</string>
 
     <!-- Import steps -->
     <string name="import_cancel">Cancelar importación</string>
@@ -86,7 +97,17 @@
     <string name="certificate_error_pin_too_short">El PIN debe tener al menos 6 números.</string>
     <string name="certificate_error_pin_mismatch">Los dos PIN no son iguales. Escríbalos otra vez.</string>
     <string name="certificate_error_pin_wrong">PIN incorrecto. Inténtelo otra vez.</string>
+    <plurals name="certificate_error_pin_wrong_left">
+        <item quantity="one">PIN incorrecto. Le queda %1$d intento.</item>
+        <item quantity="many">PIN incorrecto. Le quedan %1$d intentos.</item>
+        <item quantity="other">PIN incorrecto. Le quedan %1$d intentos.</item>
+    </plurals>
     <string name="certificate_error_pin_throttled">Demasiados intentos. Espere un momento antes de probar otra vez.</string>
+    <plurals name="certificate_error_pin_throttled_minutes">
+        <item quantity="one">Demasiados intentos. Espere %1$d minuto antes de probar otra vez.</item>
+        <item quantity="many">Demasiados intentos. Espere %1$d minutos antes de probar otra vez.</item>
+        <item quantity="other">Demasiados intentos. Espere %1$d minutos antes de probar otra vez.</item>
+    </plurals>
     <string name="certificate_error_pin_discarded">Se borró el PIN por demasiados intentos. Escriba la contraseña de su certificado para crear uno nuevo.</string>
     <string name="certificate_error_secret_required">Escriba su PIN o su contraseña para continuar.</string>
     <string name="certificate_error_mode_unavailable">Esa forma de protección no está disponible en este teléfono. Elija otra.</string>

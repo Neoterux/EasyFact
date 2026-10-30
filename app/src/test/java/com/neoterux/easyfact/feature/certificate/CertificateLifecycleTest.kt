@@ -165,10 +165,10 @@ class CertificateLifecycleTest {
 
         rig.viewModel.checkAccess(pin(wrongPin))
 
-        val state = rig.state { it.access != null }
+        // The vault row and the access result reach the state through two flows, so wait for both.
+        val state = rig.state { it.access != null && it.overview?.needsReentry == true }
         assertEquals(AccessMessage.Text(R.string.certificate_error_pin_discarded), state.access)
         assertNull("the dialog closes", state.secretRequest)
-        assertTrue("the overview now asks for the password again", state.overview!!.needsReentry)
     }
 
     @Test

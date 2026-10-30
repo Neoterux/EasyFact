@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -49,11 +50,20 @@ import java.time.Instant
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+/** Test tags of the certificate overview, for the instrumented tests. */
+object CertificateTags {
+    const val CHECK_ACCESS = "certificate.checkAccess"
+    const val ACCESS_RESULT = "certificate.accessResult"
+}
+
 /** What the certificate screen can ask for; each is a function so the screen stays stateless and previewable. */
 class CertificateActions(
     val onBack: () -> Unit,
     val onImport: () -> Unit,
     val import: ImportActions,
+    val onCheckAccess: () -> Unit = {},
+    val onSecretSubmit: (CharArray) -> Unit = {},
+    val onSecretCancel: () -> Unit = {},
 ) {
     companion object {
         val None = CertificateActions(onBack = {}, onImport = {}, import = ImportActions.None)
@@ -79,6 +89,9 @@ fun CertificateRoute(onBack: () -> Unit, viewModel: CertificateViewModel = hiltV
         actions = CertificateActions(
             onBack = back,
             onImport = viewModel::startImport,
+            onCheckAccess = { viewModel.checkAccess() },
+            onSecretSubmit = viewModel::submitSecret,
+            onSecretCancel = viewModel::cancelSecretEntry,
             import = ImportActions(
                 onChooseFile = choose,
                 onPasswordSubmit = viewModel::onPasswordSubmitted,
@@ -100,8 +113,19 @@ fun CertificateScreen(state: CertificateUiState, actions: CertificateActions) {
             !state.loaded -> Unit
             importing -> ImportStepContent(state = state, actions = actions.import)
             state.overview == null -> EmptyCertificate(onImport = actions.onImport)
-            else -> Overview(overview = state.overview, saved = state.import == ImportStep.Done)
+            else -> Overview(overview = state.overview, state = state, actions = actions)
         }
+    }
+    // A dialog is a window of its own, so it sits beside the screen and not inside its one scroll container.
+    state.secretRequest?.let { mode ->
+        SecretEntry(
+            mode = mode,
+            purpose = state.secretPurpose,
+            checking = state.checking,
+            error = state.secretError,
+            onSubmit = actions.onSecretSubmit,
+            onCancel = actions.onSecretCancel,
+        )
     }
 }
 
@@ -119,7 +143,8 @@ private fun EmptyCertificate(onImport: () -> Unit) {
 }
 
 @Composable
-private fun Overview(overview: CertificateOverview, saved: Boolean) {
+private fun Overview(overview: CertificateOverview, state: CertificateUiState, actions: CertificateActions) {
+    val saved = state.import == ImportStep.Done
     Text(text = overview.holderName, style = MaterialTheme.typography.titleLarge)
     Text(
         text = stringResource(R.string.certificate_expires_on, formatCertificateDate(overview.notAfter)),
@@ -153,6 +178,26 @@ private fun Overview(overview: CertificateOverview, saved: Boolean) {
         overview.needsReentry -> Notice(NoticeTone.ATTENTION, stringResource(R.string.certificate_error_security_changed))
         saved -> Notice(NoticeTone.NEUTRAL, stringResource(R.string.certificate_notice_saved), success = true)
     }
+    state.access?.let { AccessNotice(it) }
+    Button(
+        onClick = actions.onCheckAccess,
+        enabled = !state.checking,
+        modifier = Modifier.fillMaxWidth().testTag(CertificateTags.CHECK_ACCESS),
+    ) {
+        Text(stringResource(if (state.checking) R.string.certificate_check_busy else R.string.certificate_check_action))
+    }
+}
+
+/** The result of the last access check: a neutral line with a check when it worked, a blocking one when it did not. */
+@Composable
+private fun AccessNotice(message: AccessMessage) {
+    val ok = message is AccessMessage.Success
+    Notice(
+        tone = if (ok) NoticeTone.NEUTRAL else NoticeTone.BLOCKING,
+        text = accessMessageText(message),
+        success = ok,
+        modifier = Modifier.testTag(CertificateTags.ACCESS_RESULT),
+    )
 }
 
 private fun modeName(mode: ProtectionMode): Int = when (mode) {

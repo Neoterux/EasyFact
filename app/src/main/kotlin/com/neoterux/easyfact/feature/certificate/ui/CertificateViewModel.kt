@@ -32,18 +32,21 @@ import com.neoterux.easyfact.feature.vault.domain.UnlockSecret
 import com.neoterux.easyfact.feature.vault.domain.VaultError
 import com.neoterux.easyfact.feature.vault.domain.VaultState
 import com.neoterux.easyfact.invoicing.certificate.CertificateCandidate
+import com.neoterux.easyfact.invoicing.certificate.CertificateError
 import com.neoterux.easyfact.invoicing.certificate.CertificateInspector
 import com.neoterux.easyfact.invoicing.result.Outcome
 import com.neoterux.easyfact.invoicing.setup.ExpiryReminder
 import com.neoterux.easyfact.invoicing.setup.ExpiryState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -148,13 +151,31 @@ class CertificateViewModel @Inject constructor(
 
     private val flow = MutableStateFlow(ImportProgress())
 
-    val uiState: StateFlow<CertificateUiState> = combine(vault.state, flow) { stored, import ->
+    /** The part of the state the access check and the lifecycle actions own, apart from the import flow. */
+    private data class AccessProgress(
+        val checking: Boolean = false,
+        val result: AccessMessage? = null,
+        val secretRequest: ProtectionMode? = null,
+        val secretPurpose: SecretPurpose = SecretPurpose.CHECK,
+        val secretError: AccessMessage? = null,
+        val confirmingRemove: Boolean = false,
+    )
+
+    private val accessFlow = MutableStateFlow(AccessProgress())
+
+    val uiState: StateFlow<CertificateUiState> = combine(vault.state, flow, accessFlow) { stored, import, access ->
         CertificateUiState(
             loaded = true,
             overview = overviewOf(stored),
             import = import.step,
             message = import.message,
             messageDate = import.messageDate,
+            checking = access.checking,
+            access = access.result,
+            secretRequest = access.secretRequest,
+            secretPurpose = access.secretPurpose,
+            secretError = access.secretError,
+            confirmingRemove = access.confirmingRemove,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), CertificateUiState())
 
@@ -168,10 +189,104 @@ class CertificateViewModel @Inject constructor(
      * Checks that the stored certificate can be unlocked, then discards the identity (SETUP-08). [secret] is the PIN or
      * the password the stored protection needs; with none, a PIN or password protection opens the entry dialog.
      */
-    fun checkAccess(secret: UnlockSecret? = null) = Unit
+    fun checkAccess(secret: UnlockSecret? = null) {
+        if (accessFlow.value.checking) {
+            wipeSecret(secret)
+            return
+        }
+        viewModelScope.launch { runAccessCheck(secret) }
+    }
+
+    /**
+     * The entry dialog was submitted with the PIN or password typed in it. This class takes ownership of [chars], which
+     * the stored protection decides how to read, and overwrites it whatever the outcome.
+     */
+    fun submitSecret(chars: CharArray) {
+        val secret = when (accessFlow.value.secretRequest) {
+            ProtectionMode.APP_PIN -> UnlockSecret.Pin(chars)
+            ProtectionMode.ASK_EACH_TIME -> UnlockSecret.Password(chars)
+            ProtectionMode.DEVICE_CREDENTIAL, null -> {
+                chars.fill(NUL)
+                return
+            }
+        }
+        checkAccess(secret)
+    }
 
     /** Closes the secret entry dialog without checking anything. */
-    fun cancelSecretEntry() = Unit
+    fun cancelSecretEntry() {
+        accessFlow.update { if (it.checking) it else it.copy(secretRequest = null, secretError = null) }
+    }
+
+    /**
+     * The stored protection decides what the check needs. A PIN or password protection with no [secret] opens the
+     * entry dialog and unlocks nothing; every other case unlocks, discards the identity and reports. This class owns
+     * [secret] and overwrites it before the result is published, whatever the outcome.
+     */
+    private suspend fun runAccessCheck(secret: UnlockSecret?) {
+        try {
+            val mode = (vault.state.first() as? VaultState.Ready)?.mode
+            if (secret == null && (mode == ProtectionMode.APP_PIN || mode == ProtectionMode.ASK_EACH_TIME)) {
+                accessFlow.update { it.copy(secretRequest = mode, secretPurpose = SecretPurpose.CHECK, secretError = null, result = null) }
+                return
+            }
+            accessFlow.update { it.copy(checking = true, result = null, secretError = null) }
+            val outcome = try {
+                vault.unlockForSigning(secret)
+            } finally {
+                wipeSecret(secret)
+            }
+            when (outcome) {
+                // The identity is dropped unread: the check only proves that the certificate opens.
+                is Outcome.Ok -> accessFlow.update {
+                    it.copy(checking = false, result = AccessMessage.Success(), secretRequest = null, secretError = null)
+                }
+                is Outcome.Err -> failAccess(outcome.error)
+            }
+        } finally {
+            wipeSecret(secret)
+        }
+    }
+
+    /**
+     * A wrong secret, a throttled PIN and a too-short PIN keep the dialog open with the reason inside it; every other
+     * failure closes the dialog and is shown on the screen.
+     */
+    private fun failAccess(error: VaultError) {
+        val message = accessMessageOf(error)
+        val staysInDialog = when (error) {
+            is VaultError.WrongPin, is VaultError.PinThrottled, VaultError.PinInvalid, VaultError.SecretRequired -> true
+            is VaultError.Certificate -> error.error == CertificateError.WrongPassword
+            else -> false
+        }
+        accessFlow.update { current ->
+            if (current.secretRequest != null && staysInDialog) {
+                current.copy(checking = false, secretError = message)
+            } else {
+                current.copy(checking = false, result = message, secretRequest = null, secretError = null)
+            }
+        }
+    }
+
+    private fun accessMessageOf(error: VaultError): AccessMessage = when (error) {
+        is VaultError.WrongPin -> AccessMessage.WrongPin(error.attemptsLeft)
+        is VaultError.PinThrottled -> AccessMessage.Throttled(minutesUntil(error.retryAt))
+        else -> AccessMessage.Text(vaultErrorText(error), certificateErrorDate(error))
+    }
+
+    /** Whole minutes to wait until [retryAt], rounded up and never fewer than one: a 30 second delay reads as one minute. */
+    private fun minutesUntil(retryAt: Instant): Int {
+        val seconds = Duration.between(clock.instant(), retryAt).seconds
+        return ((seconds + SECONDS_PER_MINUTE - 1) / SECONDS_PER_MINUTE).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+    }
+
+    private fun wipeSecret(secret: UnlockSecret?) {
+        when (secret) {
+            is UnlockSecret.Pin -> secret.digits.fill(NUL)
+            is UnlockSecret.Password -> secret.chars.fill(NUL)
+            null -> Unit
+        }
+    }
 
     /** Begins an import: the file step, with nothing from an earlier attempt left behind. */
     fun startImport() {
@@ -402,5 +517,6 @@ class CertificateViewModel @Inject constructor(
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L
         const val NUL = '\u0000'
+        const val SECONDS_PER_MINUTE = 60L
     }
 }
