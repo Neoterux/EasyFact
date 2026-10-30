@@ -214,8 +214,10 @@ class AppGatesPlugin : Plugin<Project> {
     /**
      * `verify<Variant>ManifestPolicy` checks the variant's **merged** manifest against reviewed
      * allowlists of permissions, exported components and services (D-12 layer 2). It reads the same
-     * `SingleArtifact.MERGED_MANIFEST` as the backup verifier, once per variant, with no build-type
-     * selector, so a future flavour or build type is covered without editing this plugin.
+     * `SingleArtifact.MERGED_MANIFEST` as the backup verifier, once per variant. There is exactly one
+     * build-type selector, for the owner's debug-only allowance of the Compose test activity
+     * (`ManifestPolicy.DEBUG_EXPORTED_COMPONENTS`, Q6). Every other list is shared by all variants, so a
+     * future flavour or build type is covered without editing this plugin.
      */
     private fun registerManifestPolicyGate(project: Project, variant: ApplicationVariant) {
         val taskName = "verify${variant.name.replaceFirstChar { it.uppercase() }}ManifestPolicy"
@@ -225,7 +227,7 @@ class AppGatesPlugin : Plugin<Project> {
             mergedManifest.set(variant.artifacts.get(SingleArtifact.MERGED_MANIFEST))
             applicationId.set(variant.applicationId)
             allowedPermissions.set(ManifestPolicy.PERMISSIONS)
-            allowedExportedComponents.set(ManifestPolicy.EXPORTED_COMPONENTS)
+            allowedExportedComponents.set(ManifestPolicy.exportedComponentsFor(variant.buildType))
             allowedServices.set(ManifestPolicy.SERVICES)
         }
         project.tasks.named("check") { dependsOn(verify) }

@@ -262,16 +262,22 @@ class DependencyPolicyTest {
     }
 
     @Test
-    fun theOnlyMeasuredXades4jModulesTheAppProfileAllowsAreTheTwoAlreadyReviewedShims() {
+    fun theOnlyMeasuredXades4jModulesTheAppProfileAllowsAreTheAlreadyReviewedAnnotationShims() {
         val violating = appViolations(*measuredXades4jTestClasspath)
             // A violation line is `DENIED <id>` or `NOT ALLOWLISTED <id>`; the id is the last field.
             .map { it.substringAfterLast(' ') }
             .toSet()
         val allowed = measuredXades4jTestClasspath.toSet() - violating
-        // Both are already on the shipping classpath through androidx and material; neither
-        // arrives because of xades4j, and neither carries code.
+        // None arrives because of xades4j and none carries code. The first two are on the shipping
+        // classpath through androidx; the other two (`jsr305`, `jakarta.inject-api`) are
+        // annotation modules reviewed for Hilt (plan 04-17). Guice itself stays denied by name.
         assertEquals(
-            setOf("com.google.errorprone:error_prone_annotations", "com.google.guava:listenablefuture"),
+            setOf(
+                "com.google.errorprone:error_prone_annotations",
+                "com.google.guava:listenablefuture",
+                "com.google.code.findbugs:jsr305",
+                "jakarta.inject:jakarta.inject-api",
+            ),
             allowed,
         )
     }
@@ -297,6 +303,36 @@ class DependencyPolicyTest {
             jvmViolations("org.bouncycastle:bcprov-jdk18on"),
         )
         assertEquals(emptyList<String>(), testingViolations("org.bouncycastle:bcprov-jdk18on"))
+    }
+
+    @Test
+    fun bundledSqliteIsDeniedOnAShippingClasspathDespiteTheAndroidxPrefix() {
+        val bundled = arrayOf(
+            "androidx.sqlite:sqlite-bundled",
+            "androidx.sqlite:sqlite-bundled-jvm",
+            "androidx.sqlite:sqlite-bundled-android",
+        )
+        assertEquals(bundled.map { "DENIED $it" }.sorted(), appViolations(*bundled))
+        // The platform-backed driver is the same group and stays allowed.
+        assertEquals(emptyList<String>(), appViolations("androidx.sqlite:sqlite", "androidx.sqlite:sqlite-framework"))
+    }
+
+    @Test
+    fun hiltRuntimeGroupsAreAllowlisted() {
+        val result = appViolations(
+            "com.google.dagger:hilt-android",
+            "com.google.dagger:dagger",
+            "javax.inject:javax.inject",
+            "jakarta.inject:jakarta.inject-api",
+            "org.jspecify:jspecify",
+            "com.google.code.findbugs:jsr305",
+        )
+        assertEquals(emptyList<String>(), result)
+        // Exact entries, not groups: a sibling artifact of the same group is still unreviewed.
+        assertEquals(
+            listOf("NOT ALLOWLISTED javax.inject:other", "NOT ALLOWLISTED org.jspecify:other"),
+            appViolations("javax.inject:other", "org.jspecify:other"),
+        )
     }
 
     @Test

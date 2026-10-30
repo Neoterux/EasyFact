@@ -81,13 +81,21 @@ object DependencyPolicy {
         // JAXB (xades4j's binding layer) is absent from Android and heavy where it can be bundled.
         "jakarta.xml.bind",
         "org.glassfish.jaxb",
+        // Owner decision Q1: the bundled SQLite driver is test scope only. It ships native
+        // libraries for four desktop platforms. Exact entries, not a prefix, because the rest of
+        // `androidx.sqlite` is the platform-backed driver and must stay allowed; denial wins over
+        // the `androidx` prefix in `violations`.
+        "androidx.sqlite:sqlite-bundled",
+        "androidx.sqlite:sqlite-bundled-jvm",
+        "androidx.sqlite:sqlite-bundled-android",
     )
 
     /**
      * What the `:app` shipping runtime classpaths carry today, and nothing speculative. The
      * View-based UI stack (appcompat, material) is still present and will be replaced by Compose;
      * the two single modules are the only things material and androidx pull in outside `androidx`,
-     * `org.jetbrains` and `com.google.android.material`. Add a group here only as a deliberate,
+     * `org.jetbrains` and `com.google.android.material`. Hilt brings `com.google.dagger` and the
+     * JSR-330 and nullness annotation modules below. Add a group here only as a deliberate,
      * reviewed dependency decision (AGENTS.md section 2.4).
      */
     val APP_ALLOWED: List<String> = listOf(
@@ -96,6 +104,17 @@ object DependencyPolicy {
         "com.google.android.material",
         "com.google.errorprone:error_prone_annotations",
         "com.google.guava:listenablefuture",
+        // Hilt and Dagger runtime and their annotation processor support (AGENTS.md section 3, DI).
+        // `dagger-lint-aar` is a lint-only AAR that reaches the runtime resolution graph; it adds
+        // no dex of its own.
+        "com.google.dagger",
+        // JSR-330 `@Inject`, `@Singleton`: the injection annotations Dagger is written against.
+        "javax.inject:javax.inject",
+        "jakarta.inject:jakarta.inject-api",
+        // Nullness annotations pulled in by Dagger. Annotations only, no code.
+        "org.jspecify:jspecify",
+        // `@Nullable` and friends, pulled in by Dagger. Annotations only, no code.
+        "com.google.code.findbugs:jsr305",
     )
 
     /** Project dependencies `:app` may ship. */

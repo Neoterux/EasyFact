@@ -51,21 +51,26 @@ object ManifestPolicy {
     /**
      * Permissions the merged manifest may declare or use. Every entry is a reviewed line.
      *
-     * Today the merged manifest carries exactly one, injected by `androidx.core` (1.9 and later): a
-     * signature-level permission that guards receivers registered with `RECEIVER_NOT_EXPORTED` on
-     * API 31 and 32. Only this app, or an app signed with the same key, can hold it. It exposes
-     * nothing to the user and reaches no network.
+     * One is injected by `androidx.core` (1.9 and later): a signature-level permission that guards
+     * receivers registered with `RECEIVER_NOT_EXPORTED` on API 31 and 32. Only this app, or an app
+     * signed with the same key, can hold it. It exposes nothing to the user and reaches no network.
+     * The other two (`INTERNET`, `USE_BIOMETRIC`) are the app's own and carry their reason below.
      *
      * What the next phases will be asked to justify, measured on a lab app with OkHttp 5.5.1,
      * WorkManager 2.12.0, DataStore 1.3.0 and core-ktx 1.19.1, so it is a known list rather than a
-     * surprise: `android.permission.INTERNET` (arrives with the SRI client), plus what WorkManager
-     * merges in: `FOREGROUND_SERVICE`, `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`, `ACCESS_NETWORK_STATE`,
+     * surprise: what WorkManager merges in: `FOREGROUND_SERVICE`, `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`, `ACCESS_NETWORK_STATE`,
      * and a `SystemForegroundService` component. Phase 6's criterion is that no foreground service
      * is used, so that last one must be removed in the manifest or consciously accepted, not
      * allowlisted by reflex. Add a line here only as a deliberate decision.
      */
     val PERMISSIONS: List<String> = listOf(
         "{applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+        // D-05 (SETUP-16): one HEAD request to the SRI test host to read its Date header for the
+        // device-clock check. No document and no personal data is ever sent over it.
+        "android.permission.INTERNET",
+        // D-08 (SETUP-08): the platform BiometricPrompt `authenticate` methods require it. It lets
+        // the app ask the system to verify the user; the app never sees biometric data.
+        "android.permission.USE_BIOMETRIC",
     )
 
     /**
@@ -78,7 +83,24 @@ object ManifestPolicy {
      */
     val EXPORTED_COMPONENTS: List<String> = listOf(
         "androidx.profileinstaller.ProfileInstallReceiver",
+        // The launcher activity must be exported for the system to start it. It declares no
+        // intent filter other than MAIN and LAUNCHER (plan 04-16).
+        "com.neoterux.easyfact.MainActivity",
     )
+
+    /**
+     * Exported components permitted in the **debug** variant only (owner decision Q6).
+     * `androidx.activity.ComponentActivity` is merged in by the Compose `ui-test-manifest`
+     * `debugImplementation` so that Compose UI tests can launch bare content. It must never appear
+     * in a release manifest, so [exportedComponentsFor] adds it for `debug` and for nothing else.
+     */
+    val DEBUG_EXPORTED_COMPONENTS: List<String> = listOf(
+        "androidx.activity.ComponentActivity",
+    )
+
+    /** The exported-component allowlist for [buildType]: the shared list, plus the debug allowance in `debug`. */
+    fun exportedComponentsFor(buildType: String?): List<String> =
+        if (buildType == "debug") EXPORTED_COMPONENTS + DEBUG_EXPORTED_COMPONENTS else EXPORTED_COMPONENTS
 
     /**
      * Services the merged manifest may carry. Starts empty and is truthfully empty: the app and

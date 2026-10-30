@@ -114,6 +114,52 @@ class ManifestPolicyTest {
     }
 
     @Test
+    fun debugAllowanceAcceptsTheComposeTestActivity() {
+        val body = """<activity android:name="androidx.activity.ComponentActivity" android:exported="true" />"""
+        assertEquals(
+            emptyList<String>(),
+            violations(manifest(app = body), exported = ManifestPolicy.exportedComponentsFor("debug")),
+        )
+    }
+
+    @Test
+    fun releaseStillReportsTheComposeTestActivity() {
+        val body = """<activity android:name="androidx.activity.ComponentActivity" android:exported="true" />"""
+        val expected = listOf("UNEXPECTED EXPORTED COMPONENT androidx.activity.ComponentActivity")
+        assertEquals(expected, violations(manifest(app = body), exported = ManifestPolicy.exportedComponentsFor("release")))
+        assertEquals(expected, violations(manifest(app = body), exported = ManifestPolicy.exportedComponentsFor(null)))
+        // The debug allowance does not leak into the shared list.
+        assertTrue("androidx.activity.ComponentActivity" !in ManifestPolicy.EXPORTED_COMPONENTS)
+    }
+
+    @Test
+    fun launcherActivityIsAllowedInEveryBuildType() {
+        val body = """<activity android:name="com.neoterux.easyfact.MainActivity" android:exported="true" />"""
+        for (buildType in listOf("debug", "release")) {
+            assertEquals(
+                emptyList<String>(),
+                violations(manifest(app = body), exported = ManifestPolicy.exportedComponentsFor(buildType)),
+            )
+        }
+    }
+
+    @Test
+    fun newPermissionsAreAllowed() {
+        val top = """
+            <uses-permission android:name="android.permission.INTERNET" />
+            <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+        """.trimIndent()
+        assertEquals(emptyList<String>(), violations(manifest(top = top), permissions = ManifestPolicy.PERMISSIONS))
+        assertEquals(
+            listOf("UNEXPECTED PERMISSION android.permission.CAMERA"),
+            violations(
+                manifest(top = """<uses-permission android:name="android.permission.CAMERA" />"""),
+                permissions = ManifestPolicy.PERMISSIONS,
+            ),
+        )
+    }
+
+    @Test
     fun injectedForegroundServiceIsReportedEvenWhenNotExported() {
         val body = """
             <service android:name="androidx.work.impl.foreground.SystemForegroundService"
