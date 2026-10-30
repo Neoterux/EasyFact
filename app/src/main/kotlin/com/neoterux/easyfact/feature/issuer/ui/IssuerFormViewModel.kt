@@ -18,16 +18,26 @@
 package com.neoterux.easyfact.feature.issuer.ui
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.neoterux.easyfact.R
+import com.neoterux.easyfact.core.log.Logger
 import com.neoterux.easyfact.data.repository.IssuerRepository
+import com.neoterux.easyfact.data.repository.StoredIssuerForm
 import com.neoterux.easyfact.feature.issuer.domain.VaultStateSource
 import com.neoterux.easyfact.feature.vault.domain.VaultState
 import com.neoterux.easyfact.invoicing.mapping.RimpeLegend
+import com.neoterux.easyfact.invoicing.result.Outcome
 import com.neoterux.easyfact.invoicing.setup.IssuerField
+import com.neoterux.easyfact.invoicing.setup.IssuerForm
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 /** The issuer form fields as typed. Holds identity data, so [toString] is fixed text. */
 data class IssuerFormFields(
@@ -52,42 +62,159 @@ class PrefillOffer(val holderName: String, val ruc: String?) {
     override fun toString(): String = "PrefillOffer(redacted)"
 }
 
+/**
+ * Everything the issuer form screen shows. [errors] holds one string-resource id per field, shown under that
+ * field; it is filled only by [IssuerFormViewModel.save] (D-28). [failure] is a string-resource id for a save
+ * that could not reach storage.
+ */
 data class IssuerFormUiState(
     val fields: IssuerFormFields = IssuerFormFields(),
-    /** One string-resource id per field with an error; shown under that field. */
     val errors: Map<IssuerField, Int> = emptyMap(),
     val prefill: PrefillOffer? = null,
     val legendNeedsReview: Boolean = false,
     val loaded: Boolean = false,
     val saving: Boolean = false,
     val saved: Boolean = false,
+    val failure: Int? = null,
 ) {
     override fun toString(): String = "IssuerFormUiState(redacted)"
 }
 
-/** Placeholder: compiles, does nothing. Replaced by the real ViewModel in the GREEN commit. */
+/**
+ * State holder of the issuer form (SETUP-01..04).
+ *
+ * Nothing is judged while the user types: validation runs only in [save] (D-28). The primary constructor takes
+ * the certificate state as a flow so a test can drive it; Hilt uses the secondary one.
+ */
 @HiltViewModel
 class IssuerFormViewModel internal constructor(
-    repository: IssuerRepository,
-    vaultState: Flow<VaultState>,
+    private val repository: IssuerRepository,
+    @Suppress("UnusedPrivateProperty") private val vaultState: Flow<VaultState>,
+    private val logger: Logger,
 ) : ViewModel() {
 
     @Inject
-    constructor(repository: IssuerRepository, vault: VaultStateSource) : this(repository, vault.state())
+    constructor(repository: IssuerRepository, vault: VaultStateSource, logger: Logger) :
+        this(repository, vault.state(), logger)
 
-    val uiState: StateFlow<IssuerFormUiState> = MutableStateFlow(IssuerFormUiState(loaded = true))
+    private val mutableState = MutableStateFlow(IssuerFormUiState())
+    val uiState: StateFlow<IssuerFormUiState> = mutableState.asStateFlow()
 
-    fun onFieldChange(field: IssuerField, value: String) = Unit
+    init {
+        viewModelScope.launch {
+            val stored = guarded("load") { repository.loadForm() }
+            mutableState.update { state ->
+                if (stored == null) state.copy(loaded = true) else state.withStored(stored)
+            }
+        }
+    }
 
-    fun onAccountingChange(value: Boolean) = Unit
+    fun onFieldChange(field: IssuerField, value: String) = edit(field) { fields ->
+        when (field) {
+            IssuerField.RUC -> fields.copy(ruc = value)
+            IssuerField.LEGAL_NAME -> fields.copy(legalName = value)
+            IssuerField.TRADE_NAME -> fields.copy(tradeName = value)
+            IssuerField.HEAD_OFFICE_ADDRESS -> fields.copy(headOfficeAddress = value)
+            IssuerField.ESTABLISHMENT -> fields.copy(establishment = value)
+            IssuerField.EMISSION_POINT -> fields.copy(emissionPoint = value)
+            IssuerField.SPECIAL_TAXPAYER_NUMBER -> fields.copy(specialTaxpayerNumber = value)
+            IssuerField.WITHHOLDING_AGENT_NUMBER -> fields.copy(withholdingAgentNumber = value)
+            IssuerField.PROVIDER_RUC -> fields.copy(providerRuc = value)
+        }
+    }
 
-    fun onRimpeChange(value: RimpeLegend) = Unit
+    fun onAccountingChange(value: Boolean) = mutableState.update {
+        it.copy(fields = it.fields.copy(accountingRequired = value))
+    }
 
-    fun onProviderToggle(value: Boolean) = Unit
+    fun onRimpeChange(value: RimpeLegend) = mutableState.update {
+        it.copy(fields = it.fields.copy(rimpeLegend = value), legendNeedsReview = false)
+    }
+
+    /** Turning the toggle off keeps what was typed but [save] sends it off, so nothing is stored (SETUP-04). */
+    fun onProviderToggle(value: Boolean) = mutableState.update {
+        it.copy(
+            fields = it.fields.copy(providerRucEnabled = value),
+            errors = if (value) it.errors else it.errors - IssuerField.PROVIDER_RUC,
+        )
+    }
 
     fun acceptPrefill() = Unit
 
     fun dismissPrefill() = Unit
 
-    fun save() = Unit
+    /** Validates and stores the form. Errors appear only now, each under its own field. */
+    fun save() {
+        if (mutableState.value.saving) return
+        mutableState.update { it.copy(saving = true, saved = false, errors = emptyMap(), failure = null) }
+        viewModelScope.launch {
+            val form = mutableState.value.fields.toForm()
+            val result = guarded("save") { repository.save(form) }
+            mutableState.update { state ->
+                when (result) {
+                    null -> state.copy(saving = false, failure = R.string.issuer_save_failed)
+                    is Outcome.Ok -> state.copy(saving = false, saved = true)
+                    is Outcome.Err -> state.copy(
+                        saving = false,
+                        errors = result.error.associate { it.field to issuerErrorText(it) },
+                    )
+                }
+            }
+        }
+    }
+
+    private fun edit(field: IssuerField, change: (IssuerFormFields) -> IssuerFormFields) = mutableState.update {
+        it.copy(fields = change(it.fields), errors = it.errors - field)
+    }
+
+    /** Runs [block]; a storage failure is logged by kind and answered with `null`, never thrown at the screen. */
+    private suspend fun <T> guarded(what: String, block: suspend () -> T): T? = try {
+        block()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) {
+        logger.error(TAG, "issuer $what failed", failure)
+        null
+    }
+
+    private fun IssuerFormUiState.withStored(stored: StoredIssuerForm): IssuerFormUiState {
+        val form = stored.form
+        return copy(
+            fields = IssuerFormFields(
+                ruc = form.ruc,
+                legalName = form.legalName,
+                tradeName = form.tradeName.orEmpty(),
+                headOfficeAddress = form.headOfficeAddress,
+                establishment = form.establishment,
+                emissionPoint = form.emissionPoint,
+                accountingRequired = form.accountingRequired,
+                specialTaxpayerNumber = form.specialTaxpayerNumber.orEmpty(),
+                rimpeLegend = form.rimpeLegend,
+                withholdingAgentNumber = form.withholdingAgentNumber.orEmpty(),
+                providerRucEnabled = form.providerRucEnabled,
+                providerRuc = form.providerRuc.orEmpty(),
+            ),
+            legendNeedsReview = stored.legendNeedsReview,
+            loaded = true,
+        )
+    }
+
+    private fun IssuerFormFields.toForm() = IssuerForm(
+        ruc = ruc,
+        legalName = legalName,
+        tradeName = tradeName,
+        headOfficeAddress = headOfficeAddress,
+        establishment = establishment,
+        emissionPoint = emissionPoint,
+        accountingRequired = accountingRequired,
+        specialTaxpayerNumber = specialTaxpayerNumber,
+        rimpeLegend = rimpeLegend,
+        withholdingAgentNumber = withholdingAgentNumber,
+        providerRucEnabled = providerRucEnabled,
+        providerRuc = providerRuc,
+    )
+
+    private companion object {
+        const val TAG = "IssuerForm"
+    }
 }

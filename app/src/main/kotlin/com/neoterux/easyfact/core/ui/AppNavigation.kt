@@ -39,7 +39,9 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.neoterux.easyfact.data.repository.EnvironmentRepository
+import com.neoterux.easyfact.feature.issuer.ui.IssuerFormRoute
 import com.neoterux.easyfact.feature.setup.ui.SetupHubRoute
+import com.neoterux.easyfact.feature.setup.ui.SetupItem
 import com.neoterux.easyfact.invoicing.mapping.Environment
 import com.neoterux.easyfact.shared.environment.EnvironmentLabels
 import com.neoterux.easyfact.shared.environment.TestEnvironmentBand
@@ -54,6 +56,10 @@ import kotlinx.serialization.Serializable
 /** The setup hub, the first destination. */
 @Serializable
 data object SetupHubKey : NavKey
+
+/** The issuer profile form, opened from the Setup hub's issuer row. */
+@Serializable
+data object IssuerFormKey : NavKey
 
 /** Holds the active environment for the app shell, which draws the test band above every destination. */
 @HiltViewModel
@@ -99,7 +105,14 @@ fun AppNavigation(viewModel: AppShellViewModel = hiltViewModel()) {
                             rememberViewModelStoreNavEntryDecorator(),
                         ),
                         entryProvider = entryProvider {
-                            entry<SetupHubKey> { SetupHubRoute() }
+                            entry<SetupHubKey> {
+                                SetupHubRoute(
+                                    onOpen = { item ->
+                                        if (item == SetupItem.ISSUER) backStack.add(IssuerFormKey)
+                                    },
+                                )
+                            }
+                            entry<IssuerFormKey> { IssuerFormRoute(onDone = { backStack.removeLastOrNull() }) }
                         },
                     )
                 }

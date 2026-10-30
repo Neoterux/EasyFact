@@ -1,7 +1,63 @@
 <resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
-    <!-- Issuer profile strings (SETUP-01..04). Spanish (Ecuador), "usted" register. -->
+    <!--
+        Issuer profile strings (SETUP-01..04). Spanish (Ecuador), "usted" register. The legend texts that go on the invoice are document content, not here.
+    -->
+
+    <!-- Setup hub row -->
     <string name="setup_row_issuer">Emisor</string>
     <string name="issuer_status_complete">Completo</string>
     <string name="issuer_status_incomplete">Pendiente</string>
     <string name="issuer_status_review">Revisar</string>
+
+    <!-- Form -->
+    <string name="issuer_title">Datos del emisor</string>
+    <string name="issuer_intro">Escriba los datos que aparecerán en sus facturas. Podrá cambiarlos cuando quiera.</string>
+
+    <string name="issuer_field_ruc">RUC</string>
+    <string name="issuer_help_ruc">Los 13 números de su RUC.</string>
+    <string name="issuer_field_legal_name">Razón social</string>
+    <string name="issuer_help_legal_name">Su nombre, o el de su negocio, como consta en el RUC.</string>
+    <string name="issuer_field_trade_name">Nombre comercial (opcional)</string>
+    <string name="issuer_help_trade_name">Déjelo vacío si no tiene.</string>
+    <string name="issuer_field_address">Dirección del establecimiento matriz</string>
+    <string name="issuer_help_address">La dirección que consta en su RUC.</string>
+    <string name="issuer_field_establishment">Establecimiento</string>
+    <string name="issuer_help_establishment">Tres números, por ejemplo 001. Es el código del local desde el que emite sus facturas.</string>
+    <string name="issuer_field_emission_point">Punto de emisión</string>
+    <string name="issuer_help_emission_point">Tres números, por ejemplo 001. Identifica la caja o el equipo desde el que factura.</string>
+
+    <string name="issuer_switch_accounting">Obligado a llevar contabilidad</string>
+    <string name="issuer_switch_accounting_help">Actívelo solo si el SRI lo indica en su RUC.</string>
+    <string name="issuer_field_special_taxpayer">Contribuyente especial (opcional)</string>
+    <string name="issuer_help_special_taxpayer">Escriba el número solo si el SRI le asignó uno. Si no, déjelo vacío.</string>
+    <string name="issuer_field_withholding">Resolución de agente de retención (opcional)</string>
+    <string name="issuer_help_withholding">Escriba el número de la resolución solo si el SRI lo designó agente de retención.</string>
+
+    <string name="issuer_rimpe_title">Régimen RIMPE</string>
+    <string name="issuer_rimpe_none">Ninguno</string>
+    <string name="issuer_rimpe_emprendedor">Emprendedor</string>
+    <string name="issuer_rimpe_negocio_popular">Negocio popular</string>
+    <string name="issuer_rimpe_none_note">Sus facturas no llevarán ninguna leyenda de régimen.</string>
+    <string name="issuer_rimpe_will_say">Sus facturas dirán: %1$s</string>
+    <string name="issuer_rimpe_review">No se pudo leer el régimen guardado. Elíjalo de nuevo.</string>
+
+    <string name="issuer_switch_provider">Agregar RUC Proveedor</string>
+    <string name="issuer_switch_provider_help">Actívelo solo si debe indicar el RUC del proveedor del programa de facturación. Si no está seguro, déjelo apagado.</string>
+    <string name="issuer_field_provider_ruc">RUC Proveedor</string>
+    <string name="issuer_help_provider_ruc">Los 13 números del RUC del proveedor.</string>
+
+    <string name="issuer_save">Guardar</string>
+    <string name="issuer_saving">Guardando…</string>
+    <string name="issuer_save_failed">No se pudo guardar. Intente de nuevo.</string>
+
+    <!-- Certificate prefill offer (D-04) -->
+    <string name="issuer_prefill_title">Su certificado ya está guardado</string>
+    <string name="issuer_prefill_body">¿Desea usar estos datos de su certificado como punto de partida? Podrá cambiarlos.</string>
+    <string name="issuer_prefill_name">Nombre: %1$s</string>
+    <string name="issuer_prefill_ruc">RUC: %1$s</string>
+    <string name="issuer_prefill_accept">Usar estos datos</string>
+    <string name="issuer_prefill_dismiss">No, gracias</string>
+
+    <!-- Field errors (D-28) -->
+    <string name="issuer_error_generic">Revise este dato.</string>
 </resources>

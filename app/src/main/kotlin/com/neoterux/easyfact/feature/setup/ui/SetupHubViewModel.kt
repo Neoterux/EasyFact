@@ -31,7 +31,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 
 /** The rows of the setup hub (D-01). Later plans add the issuer, certificate and sequential rows. */
@@ -72,19 +72,31 @@ class SetupHubViewModel internal constructor(
         issuerRepository: IssuerRepository,
     ) : this(environmentRepository.activeEnvironment, issuerRepository.observeReadiness())
 
-    val uiState: StateFlow<SetupHubUiState> = activeEnvironment
-        .map { environment ->
-            SetupHubUiState(
-                environment = environment,
-                rows = listOf(
-                    SetupRowUi(
-                        item = SetupItem.ENVIRONMENT,
-                        title = R.string.setup_row_environment,
-                        status = EnvironmentLabels.name(environment),
-                        passed = true,
-                    ),
+    val uiState: StateFlow<SetupHubUiState> = combine(activeEnvironment, issuerReadiness) { environment, issuer ->
+        SetupHubUiState(
+            environment = environment,
+            rows = listOf(
+                SetupRowUi(
+                    item = SetupItem.ISSUER,
+                    title = R.string.setup_row_issuer,
+                    status = issuerStatus(issuer),
+                    passed = issuer is IssuerReadiness.Valid,
                 ),
-            )
-        }
+                SetupRowUi(
+                    item = SetupItem.ENVIRONMENT,
+                    title = R.string.setup_row_environment,
+                    status = EnvironmentLabels.name(environment),
+                    passed = true,
+                ),
+            ),
+        )
+    }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SetupHubUiState())
+
+    @StringRes
+    private fun issuerStatus(readiness: IssuerReadiness): Int = when (readiness) {
+        IssuerReadiness.NotConfigured -> R.string.issuer_status_incomplete
+        is IssuerReadiness.Invalid -> R.string.issuer_status_review
+        IssuerReadiness.Valid -> R.string.issuer_status_complete
+    }
 }

@@ -21,6 +21,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.neoterux.easyfact.core.log.LogSink
+import com.neoterux.easyfact.core.log.Logger
 import com.neoterux.easyfact.data.local.AppDatabase
 import com.neoterux.easyfact.data.repository.IssuerRepository
 import com.neoterux.easyfact.feature.issuer.ui.IssuerFormUiState
@@ -34,6 +36,7 @@ import com.neoterux.easyfact.testing.SyntheticIdNumbers
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
@@ -63,13 +66,18 @@ class IssuerRig {
 
     val repository = IssuerRepository(database.issuerProfileDao(), Clock.fixed(NOW, ZoneOffset.UTC))
 
+    /** Everything the state holders logged, so a test can prove no identity data reached it. */
+    val logged: MutableList<String> = CopyOnWriteArrayList()
+
+    private val sink = LogSink { _, tag, message -> logged.add("$tag $message") }
+
     private val created = mutableListOf<ViewModel>()
 
     fun hub(): SetupHubViewModel =
         SetupHubViewModel(MutableStateFlow(Environment.TEST), repository.observeReadiness()).also { created += it }
 
     fun form(vault: Flow<VaultState> = MutableStateFlow<VaultState>(VaultState.Empty)): IssuerFormViewModel =
-        IssuerFormViewModel(repository, vault).also { created += it }
+        IssuerFormViewModel(repository, vault, Logger(sink)).also { created += it }
 
     /** Stops every state holder's collection before the database it reads is closed. */
     fun close() {

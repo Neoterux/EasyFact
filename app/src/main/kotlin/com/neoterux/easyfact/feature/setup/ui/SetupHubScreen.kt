@@ -50,11 +50,11 @@ import com.neoterux.easyfact.invoicing.mapping.Environment
 import com.neoterux.easyfact.shared.environment.EnvironmentLabels
 import com.neoterux.easyfact.shared.environment.TestEnvironmentBand
 
-/** Wires [SetupHubViewModel] to [SetupHubScreen]. Opening a row does nothing yet; the row screens arrive with their plans. */
+/** Wires [SetupHubViewModel] to [SetupHubScreen]; [onOpen] is told which row was tapped. */
 @Composable
-fun SetupHubRoute(viewModel: SetupHubViewModel = hiltViewModel()) {
+fun SetupHubRoute(onOpen: (SetupItem) -> Unit, viewModel: SetupHubViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    SetupHubScreen(state = state, onOpen = {})
+    SetupHubScreen(state = state, onOpen = onOpen)
 }
 
 /** The setup hub: a title and one large row per setup item. */
@@ -102,16 +102,24 @@ private fun SetupRow(row: SetupRowUi, onClick: () -> Unit) {
     }
 }
 
+private fun previewRows(issuerStatus: Int, issuerPassed: Boolean) = listOf(
+    SetupRowUi(
+        item = SetupItem.ISSUER,
+        title = R.string.setup_row_issuer,
+        status = issuerStatus,
+        passed = issuerPassed,
+    ),
+    SetupRowUi(
+        item = SetupItem.ENVIRONMENT,
+        title = R.string.setup_row_environment,
+        status = EnvironmentLabels.name(Environment.TEST),
+        passed = true,
+    ),
+)
+
 private val previewState = SetupHubUiState(
     environment = Environment.TEST,
-    rows = listOf(
-        SetupRowUi(
-            item = SetupItem.ENVIRONMENT,
-            title = R.string.setup_row_environment,
-            status = EnvironmentLabels.name(Environment.TEST),
-            passed = true,
-        ),
-    ),
+    rows = previewRows(R.string.issuer_status_incomplete, issuerPassed = false),
 )
 
 @Preview(name = "Setup hub, light", showSystemUi = true)
@@ -127,6 +135,21 @@ private fun SetupHubScreenPreview() {
             }
         }
     }
+}
+
+@Preview(name = "Setup hub, issuer complete", showBackground = true)
+@Preview(name = "Setup hub, issuer complete, dark", showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun SetupHubScreenIssuerCompletePreview() {
+    val state = previewState.copy(rows = previewRows(R.string.issuer_status_complete, issuerPassed = true))
+    EasyFactTheme { Surface { SetupHubScreen(state = state, onOpen = {}) } }
+}
+
+@Preview(name = "Setup hub, issuer needs review", showBackground = true)
+@Composable
+private fun SetupHubScreenIssuerReviewPreview() {
+    val state = previewState.copy(rows = previewRows(R.string.issuer_status_review, issuerPassed = false))
+    EasyFactTheme { Surface { SetupHubScreen(state = state, onOpen = {}) } }
 }
 
 @Preview(name = "Setup hub, before the environment is known", showBackground = true)
