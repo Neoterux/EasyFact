@@ -29,6 +29,7 @@ import com.neoterux.easyfact.invoicing.signing.SigningIdentity
 import java.security.SecureRandom
 import java.time.Clock
 import java.time.Instant
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
 import javax.inject.Inject
@@ -397,12 +398,34 @@ class CertificateVault @Inject constructor(
     }
 
     /**
-     * Opens the outer Keystore layer, then the PIN-derived inner layer, with the typed PIN (D-10). The PIN never
-     * leaves this function except as the derived key, and nothing derived from it is kept.
+     * Opens the outer Keystore layer, then the PIN-derived inner layer, with the typed PIN, under D-10's attempt
+     * rules. The order is the contract and every step before the derivation costs the user nothing:
+     *
+     * 1. a row already at the attempt limit is discarded and refused; a row inside its delay is refused with the
+     *    time it reopens, and no key is derived;
+     * 2. the outer layer is opened and the certificate file is read, so a missing Keystore key or file is a storage
+     *    fault and not a wrong PIN;
+     * 3. the incremented counter and the attempt time are written, and nothing is derived if that write fails;
+     * 4. only then is the key derived and the inner layer opened. A wrong PIN keeps the increment; the right one
+     *    resets it. The tenth failure discards the PIN-sealed copy and leaves the file in place.
+     *
+     * The PIN never leaves this function except as the derived key, and nothing derived from it is kept.
      */
     private suspend fun unlockWithPin(row: CertificateVaultEntity, mode: ProtectionMode, secret: UnlockSecret?): Outcome<SigningIdentity, VaultError> {
         val pin = (secret as? UnlockSecret.Pin)?.digits ?: return Outcome.Err(VaultError.SecretRequired)
         if (!AppPinProtection.validate(pin, pinPolicy)) return Outcome.Err(VaultError.PinInvalid)
+
+        val failures = row.pinFailedAttempts
+        if (failures >= pinPolicy.maxAttempts) {
+            discardPinCopy(row, failures)
+            return Outcome.Err(VaultError.PinLockedOut)
+        }
+        val lastFailure = row.pinLastFailureAt
+        if (lastFailure != null) {
+            val retryAt = Instant.ofEpochMilli(lastFailure).plus(AppPinProtection.delayAfter(failures))
+            if (clock.instant().isBefore(retryAt)) return Outcome.Err(VaultError.PinThrottled(retryAt))
+        }
+
         val innerIv = row.innerIv
         val salt = row.pinSalt
         val iterations = row.pinIterations
@@ -419,12 +442,37 @@ class CertificateVault @Inject constructor(
             val innerCiphertext = innerCiphertextOf(joined, innerIv) ?: return Outcome.Err(VaultError.StorageFailed(VaultStage.UNSEAL))
             val certificateBytes = readCertificate(row) ?: return Outcome.Err(VaultError.StorageFailed(VaultStage.FILE_READ))
 
+            // Persist the attempt before the PIN is checked. If this write fails nothing is checked: failing open
+            // here would make the attempt limit bypassable by making the write fail.
+            val attempts = failures + 1
+            val counted = row.rebuilt(pinFailedAttempts = attempts, pinLastFailureAt = clock.millis())
+            try {
+                withContext(NonCancellable) { dao.upsert(counted) }
+            } catch (e: Exception) {
+                rethrowCancellation(e)
+                return Outcome.Err(VaultError.StorageFailed(VaultStage.COMMIT))
+            }
+
             passwordBytes = try {
                 val derived = withContext(Dispatchers.Default) { AppPinProtection.deriveKey(pin, salt, iterations) }
                 PasswordSealing.open(PasswordSealing.decryptCipher(derived, innerIv), PasswordSealing.Sealed(innerIv, innerCiphertext), aad)
+            } catch (_: AEADBadTagException) {
+                // The only outcome that means "wrong PIN": the key derived from it did not open the seal.
+                if (attempts >= pinPolicy.maxAttempts) {
+                    discardPinCopy(counted, attempts)
+                    return Outcome.Err(VaultError.PinLockedOut)
+                }
+                return Outcome.Err(VaultError.WrongPin(pinPolicy.maxAttempts - attempts))
             } catch (e: Exception) {
                 rethrowCancellation(e)
                 return Outcome.Err(VaultError.StorageFailed(VaultStage.UNSEAL))
+            }
+
+            try {
+                withContext(NonCancellable) { dao.upsert(counted.rebuilt(pinFailedAttempts = 0, pinLastFailureAt = null)) }
+            } catch (e: Exception) {
+                rethrowCancellation(e)
+                logger.warn(TAG, "PIN accepted, the attempt counter could not be reset")
             }
             passwordChars = PasswordSealing.passwordChars(passwordBytes)
                 ?: return Outcome.Err(VaultError.StorageFailed(VaultStage.UNSEAL))
@@ -437,9 +485,39 @@ class CertificateVault @Inject constructor(
         }
     }
 
-    /** Placeholder: ask-each-time unlock arrives with the throttling task. */
-    private suspend fun unlockWithTypedPassword(row: CertificateVaultEntity, secret: UnlockSecret?): Outcome<SigningIdentity, VaultError> =
-        Outcome.Err(VaultError.StorageFailed(VaultStage.UNSEAL))
+    /**
+     * Discards the PIN-sealed copy of the password after the last allowed failure (D-10): the sealed password, both
+     * initialisation vectors and the PIN inputs are cleared and the row needs the password typed again. The
+     * certificate file and the outer Keystore key are left for the re-entry to replace; the counter stays at
+     * [attempts] so a repeat call still reports the lock-out. A write that fails is logged and the lock-out is still
+     * reported: the counter already stands at the limit, so the next attempt retries the discard.
+     */
+    private suspend fun discardPinCopy(row: CertificateVaultEntity, attempts: Int) {
+        val discarded = row.rebuilt(
+            wrappedPassword = null,
+            innerIv = null,
+            outerIv = null,
+            pinSalt = null,
+            pinIterations = null,
+            pinFailedAttempts = attempts,
+            pinLastFailureAt = null,
+            needsReentry = true,
+        )
+        try {
+            withContext(NonCancellable) { dao.upsert(discarded) }
+            logger.warn(TAG, "too many wrong PINs, the PIN-sealed password was discarded")
+        } catch (e: Exception) {
+            rethrowCancellation(e)
+            logger.warn(TAG, "too many wrong PINs, the PIN-sealed password could not be discarded")
+        }
+    }
+
+    /** Ask-each-time: nothing is stored, so the typed password opens the stored file entry directly (D-09). */
+    private fun unlockWithTypedPassword(row: CertificateVaultEntity, secret: UnlockSecret?): Outcome<SigningIdentity, VaultError> {
+        val typed = (secret as? UnlockSecret.Password)?.chars ?: return Outcome.Err(VaultError.SecretRequired)
+        val certificateBytes = readCertificate(row) ?: return Outcome.Err(VaultError.StorageFailed(VaultStage.FILE_READ))
+        return identityOf(certificateBytes, typed, row)
+    }
 
     /** The outer-layer plaintext (`inner_iv || inner ciphertext`) of [row]. The caller wipes it. */
     private fun openOuterLayer(row: CertificateVaultEntity, aad: ByteArray): Outcome<ByteArray, VaultError> {
@@ -591,7 +669,7 @@ class CertificateVault @Inject constructor(
 
     private suspend fun markNeedsReentry(row: CertificateVaultEntity) {
         try {
-            withContext(NonCancellable) { dao.upsert(row.requiringReentry()) }
+            withContext(NonCancellable) { dao.upsert(row.rebuilt(needsReentry = true)) }
             logger.warn(TAG, "key invalidated, password must be entered again")
         } catch (e: Exception) {
             rethrowCancellation(e)
@@ -620,7 +698,17 @@ class CertificateVault @Inject constructor(
         if (e is CancellationException) throw e
     }
 
-    private fun CertificateVaultEntity.requiringReentry() = CertificateVaultEntity(
+    /** [this] with the given columns replaced; the entity has no `copy` on purpose, so every other column is carried over. */
+    private fun CertificateVaultEntity.rebuilt(
+        wrappedPassword: ByteArray? = this.wrappedPassword,
+        innerIv: ByteArray? = this.innerIv,
+        outerIv: ByteArray? = this.outerIv,
+        pinSalt: ByteArray? = this.pinSalt,
+        pinIterations: Int? = this.pinIterations,
+        pinFailedAttempts: Int = this.pinFailedAttempts,
+        pinLastFailureAt: Long? = this.pinLastFailureAt,
+        needsReentry: Boolean = this.needsReentry,
+    ) = CertificateVaultEntity(
         id = id,
         fileName = fileName,
         fileGeneration = fileGeneration,
@@ -635,7 +723,7 @@ class CertificateVault @Inject constructor(
         pinIterations = pinIterations,
         pinFailedAttempts = pinFailedAttempts,
         pinLastFailureAt = pinLastFailureAt,
-        needsReentry = true,
+        needsReentry = needsReentry,
         entryAlias = entryAlias,
         holderName = holderName,
         rucCandidates = rucCandidates,
