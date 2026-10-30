@@ -46,4 +46,20 @@
     <string name="sequentials_error_conflict">La numeración cambió mientras la guardaba. Revise el número e inténtelo de nuevo.</string>
     <string name="sequentials_error_rolled_back">No se pudo guardar la numeración. Inténtelo de nuevo.</string>
     <string name="sequentials_error_gap_unconfirmed">Confirme que quiere dejar números sin usar, o cambie el número.</string>
+
+    <!-- Counter confirmation screen (04-UI-SPEC S7): error 45 and the startup discrepancy -->
+    <string name="counter_confirmation_title">Revisar numeración</string>
+    <string name="counter_confirmation_conflict_title">El SRI ya tiene este número</string>
+    <string name="counter_confirmation_conflict_body">El SRI indica que este número ya fue usado. Puede deberse a otro programa de facturación, a una reinstalación o a una copia antigua. Confirme con qué número debe seguir. La aplicación nunca cambia este número por su cuenta.</string>
+    <string name="counter_confirmation_discrepancy_title">Revisar la numeración</string>
+    <string name="counter_confirmation_discrepancy_body">El último número guardado en esta aplicación es menor que el de la última factura que emitió este teléfono. Confirme con qué número debe seguir. La aplicación nunca cambia este número por su cuenta.</string>
+    <string name="counter_confirmation_known">Último número conocido: %1$s</string>
+    <string name="counter_confirmation_field_label">Próximo número</string>
+    <string name="counter_confirmation_field_help">Escriba el número de su próxima factura.</string>
+    <string name="counter_confirmation_blocked_note">Mientras no confirme, no podrá emitir con esta numeración. Lo demás sigue funcionando.</string>
+    <string name="counter_confirmation_confirm">Confirmar número</string>
+    <string name="counter_confirmation_saving">Guardando…</string>
+    <string name="counter_confirmation_leave">Dejar sin cambios</string>
+    <string name="counter_confirmation_error_at_or_below">Debe ser mayor que %1$d.</string>
+    <string name="counter_confirmation_error_out_of_range">Use un número que no pase de 999999999.</string>
 </resources>

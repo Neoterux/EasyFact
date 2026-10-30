@@ -25,11 +25,14 @@ import com.neoterux.easyfact.data.repository.EnvironmentRepository
 import com.neoterux.easyfact.data.repository.IssuerRepository
 import com.neoterux.easyfact.feature.sequentials.domain.ActiveCounter
 import com.neoterux.easyfact.feature.sequentials.domain.ActiveCounterState
+import com.neoterux.easyfact.feature.sequentials.domain.CounterConsistency
 import com.neoterux.easyfact.feature.sequentials.domain.CounterSetup
+import com.neoterux.easyfact.feature.sequentials.domain.CounterStatus
 import com.neoterux.easyfact.feature.vault.domain.CertificateVault
 import com.neoterux.easyfact.feature.vault.domain.VaultState
 import com.neoterux.easyfact.invoicing.mapping.Environment
 import com.neoterux.easyfact.invoicing.setup.CounterHealth
+import com.neoterux.easyfact.invoicing.setup.CounterKey
 import com.neoterux.easyfact.invoicing.setup.ExpiryReminder
 import com.neoterux.easyfact.invoicing.setup.ExpiryState
 import com.neoterux.easyfact.invoicing.setup.IssuerReadiness
@@ -48,10 +51,14 @@ import kotlinx.coroutines.flow.stateIn
 /** The rows of the setup hub (D-01). */
 enum class SetupItem { ISSUER, CERTIFICATE, SEQUENTIALS, ENVIRONMENT }
 
+/** The counter a row asks to be reviewed, and the highest number known for it (the largest in its ledger). */
+data class CounterReview(val key: CounterKey, val highestKnown: Long)
+
 /**
  * One row of the setup hub: what it is, its title, its status text and whether it passes.
  * [passed] is `null` while the row has nothing to judge. [statusArgs] fill the placeholders of [status], for a
- * status that names a value, such as the next sequential.
+ * status that names a value, such as the next sequential. [review] is set only on a row whose counter is in
+ * discrepancy: tapping the row then opens the confirmation for that counter instead of the row's own screen.
  */
 data class SetupRowUi(
     val item: SetupItem,
@@ -59,6 +66,7 @@ data class SetupRowUi(
     @StringRes val status: Int,
     val passed: Boolean?,
     val statusArgs: List<String> = emptyList(),
+    val review: CounterReview? = null,
 )
 
 /** The setup hub's state. [environment] is `null` until the repository has answered. */
@@ -80,6 +88,7 @@ class SetupHubViewModel internal constructor(
     vaultState: Flow<VaultState> = flowOf(VaultState.Empty),
     clock: Clock = Clock.systemUTC(),
     counter: Flow<ActiveCounterState> = flowOf(ActiveCounterState.NoIssuer),
+    consistency: Flow<List<CounterStatus>> = flowOf(emptyList()),
 ) : ViewModel() {
 
     @Inject
@@ -90,12 +99,14 @@ class SetupHubViewModel internal constructor(
         clock: Clock,
         activeCounter: ActiveCounter,
         counterSetup: CounterSetup,
+        counterConsistency: CounterConsistency,
     ) : this(
         environmentRepository.activeEnvironment,
         issuerRepository.observeReadiness(),
         vault.state,
         clock,
         activeCounter.observe(counterSetup),
+        counterConsistency.report,
     )
 
     val uiState: StateFlow<SetupHubUiState> = combine(activeEnvironment, issuerReadiness, vaultState, counter) { environment, issuer, stored, activeCounter ->

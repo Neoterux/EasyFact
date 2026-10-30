@@ -25,6 +25,7 @@ import com.neoterux.easyfact.data.local.AppDatabase
 import com.neoterux.easyfact.data.repository.EnvironmentRepository
 import com.neoterux.easyfact.data.repository.IssuerRepository
 import com.neoterux.easyfact.feature.sequentials.domain.ActiveCounter
+import com.neoterux.easyfact.feature.sequentials.domain.CounterConsistency
 import com.neoterux.easyfact.feature.sequentials.domain.CounterSetup
 import com.neoterux.easyfact.feature.setup.ui.SetupHubViewModel
 import com.neoterux.easyfact.feature.setup.ui.SetupItem
@@ -83,7 +84,7 @@ class SetupHubTracerTest {
         val vault = VaultRig().also { rig = it }.vault
         val counters = CounterSetup(database, Clock.systemUTC())
         val active = ActiveCounter(EnvironmentRepository(database.appSettingsDao()), issuers)
-        val vm = SetupHubViewModel(EnvironmentRepository(database.appSettingsDao()), issuers, vault, Clock.systemUTC(), active, counters)
+        val vm = SetupHubViewModel(EnvironmentRepository(database.appSettingsDao()), issuers, vault, Clock.systemUTC(), active, counters, CounterConsistency(database))
             .also { viewModel = it }
 
         val state = vm.uiState.first { it.environment != null }

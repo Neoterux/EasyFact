@@ -23,13 +23,17 @@ import com.neoterux.easyfact.data.local.AppDatabase
 import com.neoterux.easyfact.data.repository.EnvironmentRepository
 import com.neoterux.easyfact.data.repository.IssuerRepository
 import com.neoterux.easyfact.feature.sequentials.domain.ActiveCounter
+import com.neoterux.easyfact.feature.sequentials.domain.CounterConsistency
+import com.neoterux.easyfact.feature.sequentials.domain.CounterCorrectionUseCase
 import com.neoterux.easyfact.feature.sequentials.domain.CounterSetup
 import com.neoterux.easyfact.feature.sequentials.ui.SequentialsViewModel
+import com.neoterux.easyfact.feature.setup.ui.SetupHubViewModel
 import com.neoterux.easyfact.invoicing.mapping.Environment
 import com.neoterux.easyfact.invoicing.mapping.RimpeLegend
 import com.neoterux.easyfact.invoicing.result.Outcome
 import com.neoterux.easyfact.invoicing.setup.CounterKey
 import com.neoterux.easyfact.invoicing.setup.IssuerForm
+import com.neoterux.easyfact.invoicing.setup.IssuerReadiness
 import com.neoterux.easyfact.testing.SyntheticIdNumbers
 import java.time.Clock
 import java.time.Instant
@@ -39,6 +43,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -54,6 +59,8 @@ class SequentialsRig {
     val environments = EnvironmentRepository(database.appSettingsDao())
     val setup = CounterSetup(database, clock)
     val activeCounter = ActiveCounter(environments, issuers)
+    val consistency = CounterConsistency(database)
+    val correction = CounterCorrectionUseCase(database, consistency, clock)
 
     private val created = mutableListOf<ViewModel>()
 
@@ -79,6 +86,17 @@ class SequentialsRig {
     }
 
     fun viewModel(): SequentialsViewModel = SequentialsViewModel(activeCounter, setup).also { created += it }
+
+    /** The setup hub over the real active counter and the real consistency report; the issuer counts as valid. */
+    fun hubViewModel(): SetupHubViewModel = SetupHubViewModel(
+        activeEnvironment = environments.activeEnvironment,
+        issuerReadiness = flowOf(IssuerReadiness.Valid),
+        counter = activeCounter.observe(setup),
+        consistency = consistency.report,
+    ).also { created += it }
+
+    /** Registers a state holder built by a test so [close] stops its collection before the database is closed. */
+    fun <T : ViewModel> track(viewModel: T): T = viewModel.also { created += it }
 
     /** Stops every state holder's collection before the database it reads is closed. */
     fun close() {

@@ -41,10 +41,12 @@ import androidx.navigation3.ui.NavDisplay
 import com.neoterux.easyfact.data.repository.EnvironmentRepository
 import com.neoterux.easyfact.feature.certificate.ui.CertificateRoute
 import com.neoterux.easyfact.feature.issuer.ui.IssuerFormRoute
+import com.neoterux.easyfact.feature.sequentials.domain.CorrectionMode
 import com.neoterux.easyfact.feature.sequentials.ui.SequentialsRoute
 import com.neoterux.easyfact.feature.setup.ui.SetupHubRoute
 import com.neoterux.easyfact.feature.setup.ui.SetupItem
 import com.neoterux.easyfact.invoicing.mapping.Environment
+import com.neoterux.easyfact.invoicing.setup.CounterKey
 import com.neoterux.easyfact.shared.environment.EnvironmentLabels
 import com.neoterux.easyfact.shared.environment.TestEnvironmentBand
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -70,6 +72,40 @@ data object CertificateKey : NavKey
 /** The sequentials screen, opened from the Setup hub's numbering row. */
 @Serializable
 data object SequentialsKey : NavKey
+
+/**
+ * The counter confirmation screen (SETUP-14, D-23): one destination for both reasons a counter is in doubt, carrying
+ * the counter's codes, why it is reviewed ([mode]) and the highest number known for it.
+ *
+ * The codes are plain strings so the key survives the process being recreated; [toCounterKey] turns them back into
+ * the counter's key, or `null` when the environment code is not one the app knows.
+ */
+@Serializable
+data class CounterConfirmationKey(
+    val environmentCode: String,
+    val documentType: String,
+    val establishment: String,
+    val emissionPoint: String,
+    val mode: CorrectionMode,
+    val highestKnown: Long,
+) : NavKey {
+
+    /** The counter this destination reviews, or `null` when [environmentCode] is unknown. */
+    fun toCounterKey(): CounterKey? = Environment.entries.firstOrNull { it.code == environmentCode }
+        ?.let { CounterKey(it, documentType, establishment, emissionPoint) }
+
+    companion object {
+        /** The destination that reviews [key] for [mode], given the highest number known for it. */
+        fun of(key: CounterKey, mode: CorrectionMode, highestKnown: Long) = CounterConfirmationKey(
+            environmentCode = key.environment.code,
+            documentType = key.documentType,
+            establishment = key.establishment,
+            emissionPoint = key.emissionPoint,
+            mode = mode,
+            highestKnown = highestKnown,
+        )
+    }
+}
 
 /** Holds the active environment for the app shell, which draws the test band above every destination. */
 @HiltViewModel

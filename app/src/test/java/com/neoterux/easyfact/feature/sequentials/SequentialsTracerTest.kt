@@ -106,6 +106,7 @@ class SequentialsTracerTest {
             Clock.systemUTC(),
             rig.activeCounter,
             rig.setup,
+            rig.consistency,
         ).also { hub = it }
 
         val before = hubViewModel.uiState.settle { state -> state.rows.any { it.item == SetupItem.SEQUENTIALS } }

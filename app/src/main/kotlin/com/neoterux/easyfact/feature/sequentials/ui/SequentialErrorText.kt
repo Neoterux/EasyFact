@@ -21,6 +21,7 @@ import androidx.annotation.StringRes
 import com.neoterux.easyfact.R
 import com.neoterux.easyfact.feature.sequentials.domain.CounterSaveError
 import com.neoterux.easyfact.feature.sequentials.domain.CounterSnapshot
+import com.neoterux.easyfact.invoicing.setup.CorrectionError
 import com.neoterux.easyfact.invoicing.setup.CounterEditError
 import com.neoterux.easyfact.invoicing.setup.SequentialInputError
 
@@ -57,6 +58,19 @@ fun sequentialErrorText(error: CounterSaveError): Int = when (error) {
     is CounterSaveError.GapNeedsConfirmation -> R.string.sequentials_error_gap_unconfirmed
     CounterSaveError.Conflict -> R.string.sequentials_error_conflict
     CounterSaveError.RolledBack -> R.string.sequentials_error_rolled_back
+}
+
+/** The text for a confirmed number the correction rule refused. */
+@StringRes
+fun sequentialErrorText(error: CorrectionError): Int = when (error) {
+    CorrectionError.AtOrBelowHighestKnown -> R.string.counter_confirmation_error_at_or_below
+    CorrectionError.OutOfRange -> R.string.counter_confirmation_error_out_of_range
+}
+
+/** The number the text of [error] names: the highest number known, or `null` when the text names none. */
+fun sequentialErrorArg(error: CorrectionError, highestKnown: Long): Long? = when (error) {
+    CorrectionError.AtOrBelowHighestKnown -> highestKnown
+    CorrectionError.OutOfRange -> null
 }
 
 /**
