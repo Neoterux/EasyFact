@@ -111,7 +111,20 @@ class EnvironmentLabelsTest {
 }
 
 /** The WCAG 2.x contrast ratio of two opaque ARGB colours, from 1.0 (equal) to 21.0 (black on white). */
-internal fun contrastRatio(foreground: Long, background: Long): Double = 0.0
+internal fun contrastRatio(foreground: Long, background: Long): Double {
+    val a = relativeLuminance(foreground)
+    val b = relativeLuminance(background)
+    return (maxOf(a, b) + 0.05) / (minOf(a, b) + 0.05)
+}
 
 /** The WCAG 2.x relative luminance of an opaque ARGB colour, from 0.0 to 1.0. */
-internal fun relativeLuminance(argb: Long): Double = 0.0
+internal fun relativeLuminance(argb: Long): Double {
+    fun linear(channel: Long): Double {
+        val c = channel / 255.0
+        return if (c <= 0.03928) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4)
+    }
+    val red = linear((argb shr 16) and 0xFF)
+    val green = linear((argb shr 8) and 0xFF)
+    val blue = linear(argb and 0xFF)
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+}

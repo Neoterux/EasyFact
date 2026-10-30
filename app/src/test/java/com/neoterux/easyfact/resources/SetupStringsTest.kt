@@ -17,10 +17,15 @@
 
 package com.neoterux.easyfact.resources
 
+import java.io.ByteArrayInputStream
 import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.w3c.dom.Document
+import org.w3c.dom.Element
+import org.xml.sax.SAXParseException
 
 /**
  * The completeness gate every later `strings_<feature>.xml` must pass: a Spanish locale declaration, no blank
@@ -153,8 +158,56 @@ internal fun isStringsFile(name: String): Boolean =
 /**
  * Every problem in [files] (file name to bytes), in a stable order: files by name, a file's own problems in
  * document order, then duplicate names in order of first appearance.
+ *
+ * `strings.xml` is read for the duplicate check only. Every other file must declare `tools:locale="es"` and
+ * hold no blank string and no `catalogue_` key.
  */
-internal fun problems(files: Map<String, ByteArray>): List<String> = emptyList()
+internal fun problems(files: Map<String, ByteArray>): List<String> {
+    val found = mutableListOf<String>()
+    val counts = LinkedHashMap<String, Int>()
+    for (name in files.keys.sorted()) {
+        val document = parse(files.getValue(name))
+        val judged = name != "strings.xml"
+        if (judged && document.documentElement.getAttribute("tools:locale") != "es") {
+            found += """MISSING tools:locale="es" $name"""
+        }
+        val nodes = document.getElementsByTagName("string")
+        for (index in 0 until nodes.length) {
+            val element = nodes.item(index) as Element
+            val stringName = element.getAttribute("name")
+            counts[stringName] = (counts[stringName] ?: 0) + 1
+            if (!judged) continue
+            if (element.textContent.isBlank()) found += "BLANK $name:$stringName"
+            if (stringName.startsWith("catalogue_")) found += "CATALOGUE KEY OUTSIDE strings.xml $stringName"
+        }
+    }
+    for ((stringName, count) in counts) {
+        if (count > 1) found += "DUPLICATE $stringName"
+    }
+    return found
+}
 
 /** Every `<string>` of [stringsXml] by name, with the text exactly as the parser decodes it. */
-internal fun stringValues(stringsXml: ByteArray): Map<String, String> = emptyMap()
+internal fun stringValues(stringsXml: ByteArray): Map<String, String> {
+    val nodes = parse(stringsXml).getElementsByTagName("string")
+    val result = LinkedHashMap<String, String>()
+    for (index in 0 until nodes.length) {
+        val element = nodes.item(index) as Element
+        result[element.getAttribute("name")] = element.textContent
+    }
+    return result
+}
+
+/**
+ * Parses [bytes] with the JDK's parser, which is not namespace-aware by default, so the locale attribute is
+ * read by its literal name. A document type declaration is refused, which no resource file has.
+ */
+private fun parse(bytes: ByteArray): Document {
+    val factory = DocumentBuilderFactory.newInstance()
+    try {
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        return factory.newDocumentBuilder().parse(ByteArrayInputStream(bytes))
+    } catch (e: SAXParseException) {
+        throw IllegalArgumentException("not a parseable resource file: ${e.message}", e)
+    }
+}
