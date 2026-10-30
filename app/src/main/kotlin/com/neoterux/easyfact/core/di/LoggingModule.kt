@@ -1,0 +1,34 @@
+/*
+ * Copyright (C) 2026 the EasyFact contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package com.neoterux.easyfact.core.di
+
+import com.neoterux.easyfact.core.log.AndroidLogSink
+import com.neoterux.easyfact.core.log.LogSink
+import dagger.Binds
+import dagger.Module
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+
+/** Binds the device log as the sink behind [com.neoterux.easyfact.core.log.Logger]. */
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class LoggingModule {
+
+    @Binds
+    abstract fun sink(impl: AndroidLogSink): LogSink
+}
