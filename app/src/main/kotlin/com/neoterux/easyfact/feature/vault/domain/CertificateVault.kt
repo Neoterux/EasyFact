@@ -58,8 +58,9 @@ import kotlinx.coroutines.withContext
  *
  * Only ciphertext reaches disk, and the file lives in the no-backup directory (D-19).
  *
- * One mutex serialises [commit], [unlockForSigning], [remove] and [sweepOrphans], so the stored state is always one
- * complete generation. The Keystore, the device prompt and the files are reached only through [VaultKeys],
+ * One mutex serialises [commit], [unlockForSigning], [remove], [sweepOrphans] and the key-lifecycle operations
+ * ([refreshKeyHealth], [reenterPassword], [switchToDeviceCredential], [canUpgradeToDeviceCredential]), so the stored
+ * state is always one complete generation. The Keystore, the device prompt and the files are reached only through [VaultKeys],
  * [DeviceAuthenticator] and [CertificateFiles], so every behaviour is proven on the JVM.
  *
  * This class never writes the issuer or counter tables: [issuerDao] is only read, for the issuer's RUC (D-18).
@@ -174,12 +175,32 @@ class CertificateVault @Inject constructor(
     suspend fun reenterPassword(password: CharArray, mode: ProtectionMode, pin: CharArray?): Outcome<CertificateSummary, VaultError> =
         mutex.withLock { reenterLocked(password, mode, pin) }
 
-    /** Stub for the RED commit of task 2, plan 04-20. */
-    @Suppress("UNUSED_PARAMETER")
-    suspend fun switchToDeviceCredential(secret: UnlockSecret): Outcome<Unit, VaultError> = Outcome.Err(VaultError.ModeUnavailable)
+    /**
+     * Moves a certificate protected by an app PIN or by ask-each-time to the device credential, for a phone that now
+     * has a secure lock screen (D-11). [secret] is the current secret: the PIN for [ProtectionMode.APP_PIN] (it goes
+     * through the same attempt counting and delays as an unlock) or the `.p12` password for
+     * [ProtectionMode.ASK_EACH_TIME]. The password is then sealed again under a new auth-bound key generation, with
+     * one device prompt, and the PIN columns and the previous keys are deleted. The file is kept.
+     *
+     * Returns [VaultError.ModeUnavailable], touching nothing, when the phone has no secure lock screen or the row is
+     * already protected by the device credential.
+     */
+    suspend fun switchToDeviceCredential(secret: UnlockSecret): Outcome<Unit, VaultError> =
+        mutex.withLock { switchLocked(secret) }
 
-    /** Stub for the RED commit of task 2, plan 04-20. */
-    suspend fun canUpgradeToDeviceCredential(): Boolean = false
+    /** `true` when [switchToDeviceCredential] is worth offering: a usable PIN or ask-each-time row on a phone with a lock screen. */
+    suspend fun canUpgradeToDeviceCredential(): Boolean = mutex.withLock {
+        val row = try {
+            dao.get()
+        } catch (e: Exception) {
+            rethrowCancellation(e)
+            null
+        }
+        deviceSecurity.isDeviceSecure() &&
+            row != null &&
+            !row.needsReentry &&
+            modeOf(row).let { it == ProtectionMode.APP_PIN || it == ProtectionMode.ASK_EACH_TIME }
+    }
 
     private suspend fun inspectLocked(bytes: ByteArray, password: CharArray): Outcome<List<CertificateCandidate>, VaultError> {
         val ruc = try {
@@ -657,6 +678,39 @@ class CertificateVault @Inject constructor(
             is Outcome.Err -> return Outcome.Err(VaultError.Certificate(verified.error))
         }
         return resealLocked(row, password, mode, pin)
+    }
+
+    private suspend fun switchLocked(secret: UnlockSecret): Outcome<Unit, VaultError> {
+        val row = when (val read = readRow()) {
+            is Outcome.Ok -> read.value ?: return Outcome.Err(VaultError.NoCertificate)
+            is Outcome.Err -> return read
+        }
+        if (row.needsReentry) return Outcome.Err(VaultError.NeedsPasswordReentry)
+        val mode = modeOf(row) ?: return Outcome.Err(VaultError.NeedsPasswordReentry)
+        // Checked before anything is counted or created, so a phone without a lock screen leaves the row as it was.
+        if (mode == ProtectionMode.DEVICE_CREDENTIAL || !deviceSecurity.isDeviceSecure()) return Outcome.Err(VaultError.ModeUnavailable)
+        if (keysVanished(row)) {
+            markNeedsReentry(row, "a stored key is gone")
+            return Outcome.Err(VaultError.KeyInvalidated)
+        }
+        val moved = when (mode) {
+            ProtectionMode.APP_PIN -> releasePin(row, mode, secret) { password, _ ->
+                resealLocked(row, password, ProtectionMode.DEVICE_CREDENTIAL, null)
+            }
+            ProtectionMode.ASK_EACH_TIME -> {
+                val typed = (secret as? UnlockSecret.Password)?.chars ?: return Outcome.Err(VaultError.SecretRequired)
+                val certificateBytes = readCertificate(row) ?: return Outcome.Err(VaultError.StorageFailed(VaultStage.FILE_READ))
+                when (val verified = CertificateInspector.identity(certificateBytes, typed, row.entryAlias)) {
+                    is Outcome.Ok -> resealLocked(row, typed, ProtectionMode.DEVICE_CREDENTIAL, null)
+                    is Outcome.Err -> Outcome.Err(VaultError.Certificate(verified.error))
+                }
+            }
+            ProtectionMode.DEVICE_CREDENTIAL -> Outcome.Err(VaultError.ModeUnavailable)
+        }
+        return when (moved) {
+            is Outcome.Ok -> Outcome.Ok(Unit)
+            is Outcome.Err -> moved
+        }
     }
 
     /**
