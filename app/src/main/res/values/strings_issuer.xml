@@ -58,6 +58,30 @@
     <string name="issuer_prefill_accept">Usar estos datos</string>
     <string name="issuer_prefill_dismiss">No, gracias</string>
 
-    <!-- Field errors (D-28) -->
+    <!-- Field errors (D-28): plain words, one message per reason, shown under the field -->
     <string name="issuer_error_generic">Revise este dato.</string>
+    <string name="issuer_error_required_ruc">Escriba su RUC.</string>
+    <string name="issuer_error_required_legal_name">Escriba su razón social.</string>
+    <string name="issuer_error_required_address">Escriba la dirección de su establecimiento matriz.</string>
+    <string name="issuer_error_required_establishment">Escriba el código del establecimiento, por ejemplo 001.</string>
+    <string name="issuer_error_required_emission_point">Escriba el punto de emisión, por ejemplo 001.</string>
+    <string name="issuer_error_required_provider_ruc">Escriba el RUC del proveedor, o apague esta opción.</string>
+    <string name="issuer_error_required_other">Este dato es obligatorio.</string>
+    <string name="issuer_error_text_control">Este texto tiene un carácter que no se puede usar. Bórrelo y vuelva a escribirlo.</string>
+    <string name="issuer_error_text_unsupported">Este texto tiene un símbolo que no se puede usar, como un emoji. Use solo letras, números y signos comunes.</string>
+    <string name="issuer_error_text_too_long">Este texto es demasiado largo. Acórtelo.</string>
+    <string name="issuer_error_ruc_wrong_length">El RUC debe tener 13 números.</string>
+    <string name="issuer_error_ruc_not_numeric">El RUC solo puede tener números, sin espacios ni letras.</string>
+    <string name="issuer_error_ruc_province">Los dos primeros números del RUC no corresponden a ninguna provincia. Revíselos.</string>
+    <string name="issuer_error_ruc_third_digit">El tercer número del RUC no es correcto. Revíselo.</string>
+    <string name="issuer_error_ruc_check_digit">Este RUC parece mal escrito. Compárelo con su certificado de RUC y corríjalo.</string>
+    <string name="issuer_error_ruc_suffix">Los tres últimos números del RUC no pueden ser 000.</string>
+    <string name="issuer_error_ruc_invalid">Este RUC no es válido. Revíselo.</string>
+    <string name="issuer_error_not_three_digits">Escriba exactamente tres números, por ejemplo 001.</string>
+    <string name="issuer_error_out_of_range">El código no puede ser 000. Use 001 o el número que le asignó el SRI.</string>
+    <string name="issuer_error_length_range">Este número no tiene la longitud correcta. Revíselo.</string>
+    <string name="issuer_error_not_alphanumeric">Use solo letras y números, sin espacios ni signos.</string>
+    <string name="issuer_error_withholding_not_numeric">Escriba solo números.</string>
+    <string name="issuer_error_withholding_empty">El número no puede ser solo ceros.</string>
+    <string name="issuer_error_withholding_too_long">El número tiene demasiados dígitos. Revíselo.</string>
 </resources>

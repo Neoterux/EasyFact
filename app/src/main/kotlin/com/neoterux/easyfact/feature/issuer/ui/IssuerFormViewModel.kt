@@ -73,6 +73,10 @@ data class IssuerFormUiState(
     val prefill: PrefillOffer? = null,
     val legendNeedsReview: Boolean = false,
     val loaded: Boolean = false,
+    /** `true` when an issuer had already been saved before this screen opened; no prefill is offered then. */
+    val hadStoredProfile: Boolean = false,
+    /** `true` once the prefill offer was accepted or dismissed. */
+    val prefillHandled: Boolean = false,
     val saving: Boolean = false,
     val saved: Boolean = false,
     val failure: Int? = null,
