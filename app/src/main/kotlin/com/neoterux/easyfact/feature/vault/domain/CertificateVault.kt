@@ -26,6 +26,7 @@ import com.neoterux.easyfact.invoicing.certificate.CertificateError
 import com.neoterux.easyfact.invoicing.certificate.CertificateInspector
 import com.neoterux.easyfact.invoicing.result.Outcome
 import com.neoterux.easyfact.invoicing.signing.SigningIdentity
+import java.security.SecureRandom
 import java.time.Clock
 import java.time.Instant
 import javax.crypto.Cipher
@@ -33,6 +34,7 @@ import javax.crypto.SecretKey
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -41,11 +43,18 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
- * The certificate vault for phones with a secure lock screen (SETUP-05, SETUP-06, SETUP-08, D-17 to D-19).
+ * The certificate vault (SETUP-05, SETUP-06, SETUP-08, D-09, D-10, D-17 to D-19).
  *
- * A certificate is stored as a file plus one database row. The `.p12` password is sealed twice with AES-256-GCM:
- * first under an auth-bound Keystore key that needs the phone's credential for every use, then under a second
- * Keystore key that needs none, both bound to `easyfact.vault.v1|generation|mode` as associated data (D-07, D-08).
+ * A certificate is stored as a file plus one database row. The `.p12` password is protected in one of three ways,
+ * chosen from [availableModes] by whether the phone has a secure lock screen (D-09):
+ *
+ * - [ProtectionMode.DEVICE_CREDENTIAL]: sealed twice with AES-256-GCM, first under an auth-bound Keystore key that
+ *   needs the phone's credential for every use, then under a second Keystore key that needs none, both bound to
+ *   `easyfact.vault.v1|generation|mode` as associated data (D-07, D-08).
+ * - [ProtectionMode.APP_PIN]: sealed under a key derived from the user's PIN, then under the non-auth Keystore key
+ *   (D-10, owner decision Q2). See [AppPinProtection] for the residual risk.
+ * - [ProtectionMode.ASK_EACH_TIME]: nothing is kept; the user types the password for every use.
+ *
  * Only ciphertext reaches disk, and the file lives in the no-backup directory (D-19).
  *
  * One mutex serialises [commit], [unlockForSigning], [remove] and [sweepOrphans], so the stored state is always one
@@ -68,6 +77,7 @@ class CertificateVault @Inject constructor(
 ) {
 
     private val mutex = Mutex()
+    private val random = SecureRandom()
 
     /** The vault as the Setup hub reads it, re-emitted whenever the row changes. */
     val state: Flow<VaultState> = dao.observe().map { row -> if (row == null) VaultState.Empty else stateOf(row) }
@@ -76,7 +86,12 @@ class CertificateVault @Inject constructor(
      * The protection modes this phone offers: the device credential when it has a secure lock screen, otherwise the
      * app PIN and ask-each-time (D-09). Read on every call, because the lock screen can change under the app.
      */
-    fun availableModes(): List<ProtectionMode> = listOf(ProtectionMode.DEVICE_CREDENTIAL)
+    fun availableModes(): List<ProtectionMode> =
+        if (deviceSecurity.isDeviceSecure()) {
+            listOf(ProtectionMode.DEVICE_CREDENTIAL)
+        } else {
+            listOf(ProtectionMode.APP_PIN, ProtectionMode.ASK_EACH_TIME)
+        }
 
     /**
      * The signing entries of [bytes] for the issuer saved so far, or why none qualifies. The issuer RUC is `null`
@@ -93,7 +108,11 @@ class CertificateVault @Inject constructor(
      * everything that exists; create the outer then the inner key; authenticate the user and seal the password
      * twice; write the file; make one database write that points at the new generation; only then delete the
      * previous file and keys. A failure before the database write deletes the new keys and file and leaves the old
-     * state as it was, so the previous certificate stays unlockable. The caller owns [password] and wipes it.
+     * state as it was, so the previous certificate stays unlockable.
+     *
+     * [mode] must be one of [availableModes], or nothing is stored and the result is [VaultError.ModeUnavailable].
+     * [ProtectionMode.APP_PIN] needs [pin] (at least six ASCII digits, else [VaultError.PinInvalid]). The caller
+     * owns [password] and [pin] and wipes them.
      */
     suspend fun commit(
         bytes: ByteArray,
@@ -104,12 +123,17 @@ class CertificateVault @Inject constructor(
     ): Outcome<CertificateSummary, VaultError> = mutex.withLock { commitLocked(bytes, password, candidate, mode, pin) }
 
     /**
-     * The signing identity of the stored entry. The user authenticates on the device before the password is
-     * released (D-07). A permanently invalidated key marks the row as needing the password again and keeps the
-     * file (D-12).
+     * The signing identity of the stored entry, released the way the row was protected:
+     *
+     * - device credential: the user authenticates on the device (D-07) and [secret] is ignored. A permanently
+     *   invalidated key marks the row as needing the password again and keeps the file (D-12);
+     * - app PIN: [secret] must be a [UnlockSecret.Pin], else [VaultError.SecretRequired];
+     * - ask each time: [secret] must be a [UnlockSecret.Password], else [VaultError.SecretRequired].
+     *
+     * The caller owns [secret] and wipes it.
      */
     suspend fun unlockForSigning(secret: UnlockSecret? = null): Outcome<SigningIdentity, VaultError> =
-        mutex.withLock { unlockLocked() }
+        mutex.withLock { unlockLocked(secret) }
 
     /**
      * Deletes the file, the sealed password and both keys, and clears the vault row (D-18). Issuer data and
@@ -143,7 +167,10 @@ class CertificateVault @Inject constructor(
         mode: ProtectionMode,
         pin: CharArray?,
     ): Outcome<CertificateSummary, VaultError> {
-        if (mode != ProtectionMode.DEVICE_CREDENTIAL) return Outcome.Err(VaultError.ModeUnavailable)
+        if (mode !in availableModes()) return Outcome.Err(VaultError.ModeUnavailable)
+        if (mode == ProtectionMode.APP_PIN && (pin == null || !AppPinProtection.validate(pin, pinPolicy))) {
+            return Outcome.Err(VaultError.PinInvalid)
+        }
         val candidates = when (val inspected = inspectLocked(bytes, password)) {
             is Outcome.Ok -> inspected.value
             is Outcome.Err -> return inspected
@@ -161,27 +188,15 @@ class CertificateVault @Inject constructor(
 
         var committed = false
         try {
-            val outerKey = when (val made = keys.generateOuter(outerAlias)) {
+            val protection = when (
+                val made = when (mode) {
+                    ProtectionMode.DEVICE_CREDENTIAL -> protectWithDeviceCredential(password, generation, innerAlias, outerAlias)
+                    ProtectionMode.APP_PIN -> protectWithPin(password, pin ?: CharArray(0), generation, outerAlias)
+                    ProtectionMode.ASK_EACH_TIME -> Outcome.Ok(Protection.NONE)
+                }
+            ) {
                 is Outcome.Ok -> made.value
                 is Outcome.Err -> return made
-            }
-            val innerKey = when (val made = keys.generateInner(innerAlias)) {
-                is Outcome.Ok -> made.value
-                is Outcome.Err -> return made
-            }
-            val innerCipher = try {
-                PasswordSealing.encryptCipher(innerKey)
-            } catch (e: Exception) {
-                rethrowCancellation(e)
-                return Outcome.Err(VaultError.StorageFailed(VaultStage.KEY_GENERATION))
-            }
-            val authenticated = when (val auth = authenticate(innerCipher, AuthPurpose.SEAL_PASSWORD)) {
-                is AuthResult.Authenticated -> auth.cipher
-                else -> return Outcome.Err(authFailure(auth))
-            }
-            val sealed = when (val result = sealPassword(password, authenticated, outerKey, generation, mode)) {
-                is Outcome.Ok -> result.value
-                is Outcome.Err -> return result
             }
 
             val written = try {
@@ -197,13 +212,13 @@ class CertificateVault @Inject constructor(
                 fileGeneration = generation,
                 keyGeneration = generation,
                 protectionMode = mode.name,
-                innerKeyAlias = innerAlias,
-                outerKeyAlias = outerAlias,
-                wrappedPassword = sealed.outer.ciphertext,
-                innerIv = sealed.inner.iv,
-                outerIv = sealed.outer.iv,
-                pinSalt = null,
-                pinIterations = null,
+                innerKeyAlias = protection.innerKeyAlias,
+                outerKeyAlias = protection.outerKeyAlias,
+                wrappedPassword = protection.wrappedPassword,
+                innerIv = protection.innerIv,
+                outerIv = protection.outerIv,
+                pinSalt = protection.pinSalt,
+                pinIterations = protection.pinIterations,
                 pinLastFailureAt = null,
                 entryAlias = candidate.entryAlias,
                 holderName = candidate.holderName,
@@ -241,45 +256,117 @@ class CertificateVault @Inject constructor(
         return Outcome.Ok(summaryOf(candidate))
     }
 
-    private suspend fun unlockLocked(): Outcome<SigningIdentity, VaultError> {
+    /** What a protection mode writes into the row; every field is `null` when the mode keeps nothing. */
+    private class Protection(
+        val innerKeyAlias: String?,
+        val outerKeyAlias: String?,
+        val wrappedPassword: ByteArray?,
+        val innerIv: ByteArray?,
+        val outerIv: ByteArray?,
+        val pinSalt: ByteArray?,
+        val pinIterations: Int?,
+    ) {
+        companion object {
+            val NONE = Protection(null, null, null, null, null, null, null)
+        }
+    }
+
+    /** Creates both Keystore keys, asks the user to authenticate, and seals the password under them (D-07, D-08). */
+    private suspend fun protectWithDeviceCredential(
+        password: CharArray,
+        generation: Long,
+        innerAlias: String,
+        outerAlias: String,
+    ): Outcome<Protection, VaultError> {
+        val outerKey = when (val made = keys.generateOuter(outerAlias)) {
+            is Outcome.Ok -> made.value
+            is Outcome.Err -> return made
+        }
+        val innerKey = when (val made = keys.generateInner(innerAlias)) {
+            is Outcome.Ok -> made.value
+            is Outcome.Err -> return made
+        }
+        val innerCipher = try {
+            PasswordSealing.encryptCipher(innerKey)
+        } catch (e: Exception) {
+            rethrowCancellation(e)
+            return Outcome.Err(VaultError.StorageFailed(VaultStage.KEY_GENERATION))
+        }
+        val authenticated = when (val auth = authenticate(innerCipher, AuthPurpose.SEAL_PASSWORD)) {
+            is AuthResult.Authenticated -> auth.cipher
+            else -> return Outcome.Err(authFailure(auth))
+        }
+        val sealed = when (val result = sealPassword(password, authenticated, outerKey, generation, ProtectionMode.DEVICE_CREDENTIAL)) {
+            is Outcome.Ok -> result.value
+            is Outcome.Err -> return result
+        }
+        return Outcome.Ok(
+            Protection(innerAlias, outerAlias, sealed.outer.ciphertext, sealed.inner.iv, sealed.outer.iv, null, null),
+        )
+    }
+
+    /**
+     * Seals the password under a key derived from [pin] with a fresh random salt, then under a new non-auth outer
+     * key (D-10, Q2). No auth-bound key exists in this mode and the device prompt is never shown.
+     */
+    private suspend fun protectWithPin(
+        password: CharArray,
+        pin: CharArray,
+        generation: Long,
+        outerAlias: String,
+    ): Outcome<Protection, VaultError> {
+        val outerKey = when (val made = keys.generateOuter(outerAlias)) {
+            is Outcome.Ok -> made.value
+            is Outcome.Err -> return made
+        }
+        val salt = ByteArray(pinPolicy.saltBytes).also { random.nextBytes(it) }
+        val innerCipher = try {
+            val derived = withContext(Dispatchers.Default) { AppPinProtection.deriveKey(pin, salt, pinPolicy.iterations) }
+            PasswordSealing.encryptCipher(derived)
+        } catch (e: Exception) {
+            rethrowCancellation(e)
+            return Outcome.Err(VaultError.StorageFailed(VaultStage.KEY_GENERATION))
+        }
+        val sealed = when (val result = sealPassword(password, innerCipher, outerKey, generation, ProtectionMode.APP_PIN)) {
+            is Outcome.Ok -> result.value
+            is Outcome.Err -> return result
+        }
+        return Outcome.Ok(
+            Protection(null, outerAlias, sealed.outer.ciphertext, sealed.inner.iv, sealed.outer.iv, salt, pinPolicy.iterations),
+        )
+    }
+
+    private suspend fun unlockLocked(secret: UnlockSecret?): Outcome<SigningIdentity, VaultError> {
         val row = when (val read = readRow()) {
             is Outcome.Ok -> read.value ?: return Outcome.Err(VaultError.NoCertificate)
             is Outcome.Err -> return read
         }
         if (row.needsReentry) return Outcome.Err(VaultError.NeedsPasswordReentry)
-        val mode = modeOf(row) ?: return Outcome.Err(VaultError.NeedsPasswordReentry)
-        val innerAlias = row.innerKeyAlias
-        val outerAlias = row.outerKeyAlias
-        val wrapped = row.wrappedPassword
-        val innerIv = row.innerIv
-        val outerIv = row.outerIv
-        if (innerAlias == null || outerAlias == null || wrapped == null || innerIv == null || outerIv == null) {
-            return Outcome.Err(VaultError.StorageFailed(VaultStage.UNSEAL))
+        // The stored mode decides, never availableModes(): a row sealed under a lock screen the user has since
+        // removed is a key-lifecycle matter (D-12), not a reason to refuse here.
+        return when (val mode = modeOf(row) ?: return Outcome.Err(VaultError.NeedsPasswordReentry)) {
+            ProtectionMode.DEVICE_CREDENTIAL -> unlockWithDeviceCredential(row, mode)
+            ProtectionMode.APP_PIN -> unlockWithPin(row, mode, secret)
+            ProtectionMode.ASK_EACH_TIME -> unlockWithTypedPassword(row, secret)
         }
+    }
+
+    private suspend fun unlockWithDeviceCredential(row: CertificateVaultEntity, mode: ProtectionMode): Outcome<SigningIdentity, VaultError> {
+        val innerAlias = row.innerKeyAlias
+        val innerIv = row.innerIv
+        if (innerAlias == null || innerIv == null) return Outcome.Err(VaultError.StorageFailed(VaultStage.UNSEAL))
         val aad = PasswordSealing.aad(row.keyGeneration, mode)
 
-        val outerKey = keys.key(outerAlias) ?: return Outcome.Err(VaultError.StorageFailed(VaultStage.UNSEAL))
-        val joined = try {
-            PasswordSealing.open(PasswordSealing.decryptCipher(outerKey, outerIv), PasswordSealing.Sealed(outerIv, wrapped), aad)
-        } catch (e: Exception) {
-            rethrowCancellation(e)
-            return Outcome.Err(VaultError.StorageFailed(VaultStage.UNSEAL))
+        val joined = when (val opened = openOuterLayer(row, aad)) {
+            is Outcome.Ok -> opened.value
+            is Outcome.Err -> return opened
         }
         var passwordBytes: ByteArray? = null
         var passwordChars: CharArray? = null
         try {
-            if (joined.size <= innerIv.size || !joined.copyOfRange(0, innerIv.size).contentEquals(innerIv)) {
-                return Outcome.Err(VaultError.StorageFailed(VaultStage.UNSEAL))
-            }
-            val innerCiphertext = joined.copyOfRange(innerIv.size, joined.size)
+            val innerCiphertext = innerCiphertextOf(joined, innerIv) ?: return Outcome.Err(VaultError.StorageFailed(VaultStage.UNSEAL))
 
-            val stored = try {
-                files.read(row.fileName)
-            } catch (e: Exception) {
-                rethrowCancellation(e)
-                null
-            }
-            val certificateBytes = stored ?: return Outcome.Err(VaultError.StorageFailed(VaultStage.FILE_READ))
+            val certificateBytes = readCertificate(row) ?: return Outcome.Err(VaultError.StorageFailed(VaultStage.FILE_READ))
 
             val prepared = when (val made = keys.decryptCipher(innerAlias, innerIv)) {
                 is Outcome.Ok -> made.value
@@ -301,16 +388,95 @@ class CertificateVault @Inject constructor(
             passwordChars = PasswordSealing.passwordChars(passwordBytes)
                 ?: return Outcome.Err(VaultError.StorageFailed(VaultStage.UNSEAL))
 
-            return when (val identity = CertificateInspector.identity(certificateBytes, passwordChars, row.entryAlias)) {
-                is Outcome.Ok -> Outcome.Ok(identity.value)
-                is Outcome.Err -> Outcome.Err(VaultError.Certificate(identity.error))
-            }
+            return identityOf(certificateBytes, passwordChars, row)
         } finally {
             joined.fill(0)
             passwordBytes?.fill(0)
             passwordChars?.fill('\u0000')
         }
     }
+
+    /**
+     * Opens the outer Keystore layer, then the PIN-derived inner layer, with the typed PIN (D-10). The PIN never
+     * leaves this function except as the derived key, and nothing derived from it is kept.
+     */
+    private suspend fun unlockWithPin(row: CertificateVaultEntity, mode: ProtectionMode, secret: UnlockSecret?): Outcome<SigningIdentity, VaultError> {
+        val pin = (secret as? UnlockSecret.Pin)?.digits ?: return Outcome.Err(VaultError.SecretRequired)
+        if (!AppPinProtection.validate(pin, pinPolicy)) return Outcome.Err(VaultError.PinInvalid)
+        val innerIv = row.innerIv
+        val salt = row.pinSalt
+        val iterations = row.pinIterations
+        if (innerIv == null || salt == null || iterations == null) return Outcome.Err(VaultError.StorageFailed(VaultStage.UNSEAL))
+        val aad = PasswordSealing.aad(row.keyGeneration, mode)
+
+        val joined = when (val opened = openOuterLayer(row, aad)) {
+            is Outcome.Ok -> opened.value
+            is Outcome.Err -> return opened
+        }
+        var passwordBytes: ByteArray? = null
+        var passwordChars: CharArray? = null
+        try {
+            val innerCiphertext = innerCiphertextOf(joined, innerIv) ?: return Outcome.Err(VaultError.StorageFailed(VaultStage.UNSEAL))
+            val certificateBytes = readCertificate(row) ?: return Outcome.Err(VaultError.StorageFailed(VaultStage.FILE_READ))
+
+            passwordBytes = try {
+                val derived = withContext(Dispatchers.Default) { AppPinProtection.deriveKey(pin, salt, iterations) }
+                PasswordSealing.open(PasswordSealing.decryptCipher(derived, innerIv), PasswordSealing.Sealed(innerIv, innerCiphertext), aad)
+            } catch (e: Exception) {
+                rethrowCancellation(e)
+                return Outcome.Err(VaultError.StorageFailed(VaultStage.UNSEAL))
+            }
+            passwordChars = PasswordSealing.passwordChars(passwordBytes)
+                ?: return Outcome.Err(VaultError.StorageFailed(VaultStage.UNSEAL))
+
+            return identityOf(certificateBytes, passwordChars, row)
+        } finally {
+            joined.fill(0)
+            passwordBytes?.fill(0)
+            passwordChars?.fill('\u0000')
+        }
+    }
+
+    /** Placeholder: ask-each-time unlock arrives with the throttling task. */
+    private suspend fun unlockWithTypedPassword(row: CertificateVaultEntity, secret: UnlockSecret?): Outcome<SigningIdentity, VaultError> =
+        Outcome.Err(VaultError.StorageFailed(VaultStage.UNSEAL))
+
+    /** The outer-layer plaintext (`inner_iv || inner ciphertext`) of [row]. The caller wipes it. */
+    private fun openOuterLayer(row: CertificateVaultEntity, aad: ByteArray): Outcome<ByteArray, VaultError> {
+        val outerAlias = row.outerKeyAlias
+        val wrapped = row.wrappedPassword
+        val outerIv = row.outerIv
+        if (outerAlias == null || wrapped == null || outerIv == null) return Outcome.Err(VaultError.StorageFailed(VaultStage.UNSEAL))
+        val outerKey = keys.key(outerAlias) ?: return Outcome.Err(VaultError.StorageFailed(VaultStage.UNSEAL))
+        return try {
+            Outcome.Ok(PasswordSealing.open(PasswordSealing.decryptCipher(outerKey, outerIv), PasswordSealing.Sealed(outerIv, wrapped), aad))
+        } catch (e: Exception) {
+            rethrowCancellation(e)
+            Outcome.Err(VaultError.StorageFailed(VaultStage.UNSEAL))
+        }
+    }
+
+    /** The inner ciphertext after the leading [innerIv] of [joined], or `null` when [joined] does not start with it. */
+    private fun innerCiphertextOf(joined: ByteArray, innerIv: ByteArray): ByteArray? =
+        if (joined.size <= innerIv.size || !joined.copyOfRange(0, innerIv.size).contentEquals(innerIv)) {
+            null
+        } else {
+            joined.copyOfRange(innerIv.size, joined.size)
+        }
+
+    /** The stored certificate file of [row], or `null` when it cannot be read. */
+    private fun readCertificate(row: CertificateVaultEntity): ByteArray? = try {
+        files.read(row.fileName)
+    } catch (e: Exception) {
+        rethrowCancellation(e)
+        null
+    }
+
+    private fun identityOf(certificateBytes: ByteArray, password: CharArray, row: CertificateVaultEntity): Outcome<SigningIdentity, VaultError> =
+        when (val identity = CertificateInspector.identity(certificateBytes, password, row.entryAlias)) {
+            is Outcome.Ok -> Outcome.Ok(identity.value)
+            is Outcome.Err -> Outcome.Err(VaultError.Certificate(identity.error))
+        }
 
     private suspend fun removeLocked(): Outcome<Unit, VaultError> {
         val row = when (val read = readRow()) {
