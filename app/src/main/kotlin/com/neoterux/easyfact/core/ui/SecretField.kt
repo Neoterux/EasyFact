@@ -56,7 +56,7 @@ import com.neoterux.easyfact.R
  * twice instead. The value is a plain string held by the caller's screen state only for as long as the step is
  * shown; the caller converts it to a `CharArray` on submit and wipes that array after use.
  *
- * [supportingText] is the help line, or the error when [isError] is set, in the same slot.
+ * [initiallyShown] exists so a preview can draw the revealed state. [supportingText] is the help line, or the error when [isError] is set, in the same slot.
  */
 @Composable
 fun SecretField(
@@ -70,8 +70,9 @@ fun SecretField(
     imeAction: ImeAction = ImeAction.Done,
     onImeAction: () -> Unit = {},
     enabled: Boolean = true,
+    initiallyShown: Boolean = false,
 ) {
-    var shown by remember { mutableStateOf(false) }
+    var shown by remember { mutableStateOf(initiallyShown) }
     val masked = pin || !shown
     OutlinedTextField(
         value = value,
@@ -127,6 +128,7 @@ private fun SecretFieldPreview() {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SecretField(value = "", onValueChange = {}, label = "Contraseña del certificado", supportingText = "La que le dio su proveedor.")
                 SecretField(value = "not-a-real-password", onValueChange = {}, label = "Contraseña del certificado")
+                SecretField(value = "not-a-real-password", onValueChange = {}, label = "Contraseña del certificado", initiallyShown = true)
                 SecretField(
                     value = "12345",
                     onValueChange = {},

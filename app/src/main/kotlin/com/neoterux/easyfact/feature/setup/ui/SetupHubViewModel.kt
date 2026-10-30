@@ -26,6 +26,8 @@ import com.neoterux.easyfact.data.repository.IssuerRepository
 import com.neoterux.easyfact.feature.vault.domain.CertificateVault
 import com.neoterux.easyfact.feature.vault.domain.VaultState
 import com.neoterux.easyfact.invoicing.mapping.Environment
+import com.neoterux.easyfact.invoicing.setup.ExpiryReminder
+import com.neoterux.easyfact.invoicing.setup.ExpiryState
 import com.neoterux.easyfact.invoicing.setup.IssuerReadiness
 import com.neoterux.easyfact.shared.environment.EnvironmentLabels
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -80,7 +82,8 @@ class SetupHubViewModel internal constructor(
         clock: Clock,
     ) : this(environmentRepository.activeEnvironment, issuerRepository.observeReadiness(), vault.state, clock)
 
-    val uiState: StateFlow<SetupHubUiState> = combine(activeEnvironment, issuerReadiness) { environment, issuer ->
+    val uiState: StateFlow<SetupHubUiState> = combine(activeEnvironment, issuerReadiness, vaultState) { environment, issuer, stored ->
+        val certificate = certificateRow(stored, clock)
         SetupHubUiState(
             environment = environment,
             rows = listOf(
@@ -89,6 +92,12 @@ class SetupHubViewModel internal constructor(
                     title = R.string.setup_row_issuer,
                     status = issuerStatus(issuer),
                     passed = issuer is IssuerReadiness.Valid,
+                ),
+                SetupRowUi(
+                    item = SetupItem.CERTIFICATE,
+                    title = R.string.setup_row_certificate,
+                    status = certificate.status,
+                    passed = certificate.passed,
                 ),
                 SetupRowUi(
                     item = SetupItem.ENVIRONMENT,
@@ -100,6 +109,19 @@ class SetupHubViewModel internal constructor(
         )
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SetupHubUiState())
+
+    /** The certificate row's word and verdict, from the stored certificate judged against [clock] when the vault last changed. */
+    private fun certificateRow(stored: VaultState, clock: Clock): CertificateRow = when (stored) {
+        VaultState.Empty -> CertificateRow(R.string.certificate_status_none, passed = false)
+        is VaultState.NeedsReentry -> CertificateRow(R.string.certificate_status_needs_password, passed = false)
+        is VaultState.Ready -> when (ExpiryReminder.evaluate(stored.summary.notBefore, stored.summary.notAfter, clock)) {
+            is ExpiryState.Valid -> CertificateRow(R.string.certificate_status_ready, passed = true)
+            ExpiryState.Expired -> CertificateRow(R.string.certificate_status_expired, passed = false)
+            ExpiryState.NotYetValid -> CertificateRow(R.string.certificate_status_not_yet_valid, passed = false)
+        }
+    }
+
+    private class CertificateRow(@StringRes val status: Int, val passed: Boolean)
 
     @StringRes
     private fun issuerStatus(readiness: IssuerReadiness): Int = when (readiness) {

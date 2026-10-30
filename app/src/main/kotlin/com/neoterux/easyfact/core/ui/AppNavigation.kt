@@ -39,6 +39,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.neoterux.easyfact.data.repository.EnvironmentRepository
+import com.neoterux.easyfact.feature.certificate.ui.CertificateRoute
 import com.neoterux.easyfact.feature.issuer.ui.IssuerFormRoute
 import com.neoterux.easyfact.feature.setup.ui.SetupHubRoute
 import com.neoterux.easyfact.feature.setup.ui.SetupItem
@@ -60,6 +61,10 @@ data object SetupHubKey : NavKey
 /** The issuer profile form, opened from the Setup hub's issuer row. */
 @Serializable
 data object IssuerFormKey : NavKey
+
+/** The certificate screen, opened from the Setup hub's certificate row. */
+@Serializable
+data object CertificateKey : NavKey
 
 /** Holds the active environment for the app shell, which draws the test band above every destination. */
 @HiltViewModel
@@ -108,11 +113,16 @@ fun AppNavigation(viewModel: AppShellViewModel = hiltViewModel()) {
                             entry<SetupHubKey> {
                                 SetupHubRoute(
                                     onOpen = { item ->
-                                        if (item == SetupItem.ISSUER) backStack.add(IssuerFormKey)
+                                        when (item) {
+                                            SetupItem.ISSUER -> backStack.add(IssuerFormKey)
+                                            SetupItem.CERTIFICATE -> backStack.add(CertificateKey)
+                                            else -> Unit
+                                        }
                                     },
                                 )
                             }
                             entry<IssuerFormKey> { IssuerFormRoute(onDone = { backStack.removeLastOrNull() }) }
+                            entry<CertificateKey> { CertificateRoute(onBack = { backStack.removeLastOrNull() }) }
                         },
                     )
                 }
