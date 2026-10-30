@@ -55,6 +55,10 @@ object UrlHostScan {
         "issuetracker.google.com",
         // Kotlin reflection: "Please follow/upvote https://youtrack.jetbrains.com/issue/KT-55980".
         "youtrack.jetbrains.com",
+        // The Android XML namespace URI "http://schemas.android.com/apk/res/android", a constant that
+        // AndroidX compares attribute namespaces against (ComplexColorCompat, and the Compose text
+        // context menu and layout classes the issuer form's text fields keep). An identifier, never requested.
+        "schemas.android.com",
         // The SRI test environment host: reached only by the D-05 clock probe (one HEAD request, the
         // Date header) in Phase 4, and by the SRI client in Phase 6. The production host is deliberately
         // absent until the Phase 8 sign-off.
