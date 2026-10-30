@@ -23,10 +23,8 @@ import kotlinx.coroutines.flow.Flow
 /**
  * What the issuer form reads about the stored certificate, and nothing more (D-04).
  *
- * A narrow port instead of the vault itself: the vault needs the platform key store, the device prompt and the
- * certificate directory, none of which have Hilt bindings until plan 04-19 adds them, so injecting the vault
- * into the form now would break the application graph. [com.neoterux.easyfact.core.di.IssuerPrefillModule]
- * holds the one binding to change when they exist.
+ * A narrow port instead of the vault itself, so the form and its tests see only the one flow they read and need
+ * no key store or device prompt. [com.neoterux.easyfact.core.di.IssuerPrefillModule] binds it to the vault.
  */
 fun interface VaultStateSource {
 

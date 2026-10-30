@@ -23,11 +23,19 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.neoterux.easyfact.core.ui.AppNavigation
 import com.neoterux.easyfact.core.ui.EasyFactTheme
+import com.neoterux.easyfact.feature.vault.platform.AuthenticatorHost
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
-/** The app's only activity: it hosts the Compose navigation shell. */
+/**
+ * The app's only activity: it hosts the Compose navigation shell and is the window the device prompt of the
+ * certificate vault is shown over while it is started.
+ */
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    @Inject
+    lateinit var authenticatorHost: AuthenticatorHost
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -37,5 +45,16 @@ class MainActivity : ComponentActivity() {
                 AppNavigation()
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        authenticatorHost.attach(this)
+    }
+
+    override fun onStop() {
+        // Cancels a device prompt still showing, so it never outlives the screen it was started from.
+        authenticatorHost.detach()
+        super.onStop()
     }
 }

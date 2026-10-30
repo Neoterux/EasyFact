@@ -1,0 +1,10 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
+    <!--
+        Certificate vault strings (SETUP-08). Spanish (Ecuador), "usted" register. The text of the device prompt that
+        opens when the certificate password is protected or released; SetupStringsTest gates every strings_*.xml.
+    -->
+
+    <string name="vault_prompt_seal_title">Proteja su certificado</string>
+    <string name="vault_prompt_unlock_title">Confirme para firmar</string>
+    <string name="vault_prompt_subtitle">Use su huella, su rostro o el bloqueo de pantalla de su teléfono.</string>
+</resources>

@@ -19,7 +19,12 @@ package com.neoterux.easyfact.core.di
 
 import android.content.Context
 import com.neoterux.easyfact.feature.vault.domain.CertificateFiles
+import com.neoterux.easyfact.feature.vault.domain.DeviceAuthenticator
+import com.neoterux.easyfact.feature.vault.domain.VaultKeys
+import com.neoterux.easyfact.feature.vault.platform.AndroidKeystoreKeys
 import com.neoterux.easyfact.feature.vault.platform.NoBackupCertificateFiles
+import com.neoterux.easyfact.feature.vault.platform.PlatformDeviceAuthenticator
+import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -37,12 +42,21 @@ import javax.inject.Singleton
  */
 @Module
 @InstallIn(SingletonComponent::class)
-object VaultModule {
+abstract class VaultModule {
 
-    private const val CERTIFICATE_DIRECTORY = "certificate"
+    @Binds
+    abstract fun vaultKeys(impl: AndroidKeystoreKeys): VaultKeys
 
-    @Provides
-    @Singleton
-    fun certificateFiles(@ApplicationContext context: Context): CertificateFiles =
-        NoBackupCertificateFiles(File(context.noBackupFilesDir, CERTIFICATE_DIRECTORY))
+    @Binds
+    abstract fun deviceAuthenticator(impl: PlatformDeviceAuthenticator): DeviceAuthenticator
+
+    companion object {
+
+        private const val CERTIFICATE_DIRECTORY = "certificate"
+
+        @Provides
+        @Singleton
+        fun certificateFiles(@ApplicationContext context: Context): CertificateFiles =
+            NoBackupCertificateFiles(File(context.noBackupFilesDir, CERTIFICATE_DIRECTORY))
+    }
 }

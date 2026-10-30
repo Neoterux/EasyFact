@@ -18,25 +18,22 @@
 package com.neoterux.easyfact.core.di
 
 import com.neoterux.easyfact.feature.issuer.domain.VaultStateSource
-import com.neoterux.easyfact.feature.vault.domain.VaultState
+import com.neoterux.easyfact.feature.vault.domain.CertificateVault
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
-import kotlinx.coroutines.flow.flowOf
 
 /**
- * Binds the certificate state the issuer form reads for its prefill offer.
+ * Binds the certificate state the issuer form reads for its prefill offer to the vault's own state flow.
  *
- * The binding answers "no certificate" until plan 04-19 provides the vault's platform ports (key store, device
- * prompt, certificate directory). That plan replaces [vaultStateSource] with
- * `VaultStateSource { vault.state }`, over the injected `CertificateVault`; the form needs no other change.
- * Until then the form offers nothing and manual entry, which always works, is the only path.
+ * The form depends on the narrow [VaultStateSource] port rather than on the vault, so a form test needs no
+ * Keystore; the application graph answers the port with the real vault.
  */
 @Module
 @InstallIn(SingletonComponent::class)
 object IssuerPrefillModule {
 
     @Provides
-    fun vaultStateSource(): VaultStateSource = VaultStateSource { flowOf(VaultState.Empty) }
+    fun vaultStateSource(vault: CertificateVault): VaultStateSource = VaultStateSource { vault.state }
 }
