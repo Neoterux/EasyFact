@@ -152,7 +152,8 @@ class SequentialsTracerTest {
         val vm = rig.viewModel()
         vm.uiState.settle { it.loaded && it.key != null }
 
-        vm.onInput("1234567890")
+        // Ten digits, built at run time so no ten-digit run sits in a tracked file.
+        vm.onInput("7".repeat(10))
 
         assertNull(vm.uiState.value.preview)
         assertEquals(R.string.sequentials_error_too_many_digits, vm.uiState.value.message)
