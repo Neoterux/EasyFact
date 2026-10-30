@@ -174,6 +174,13 @@ class CertificateVault @Inject constructor(
     suspend fun reenterPassword(password: CharArray, mode: ProtectionMode, pin: CharArray?): Outcome<CertificateSummary, VaultError> =
         mutex.withLock { reenterLocked(password, mode, pin) }
 
+    /** Stub for the RED commit of task 2, plan 04-20. */
+    @Suppress("UNUSED_PARAMETER")
+    suspend fun switchToDeviceCredential(secret: UnlockSecret): Outcome<Unit, VaultError> = Outcome.Err(VaultError.ModeUnavailable)
+
+    /** Stub for the RED commit of task 2, plan 04-20. */
+    suspend fun canUpgradeToDeviceCredential(): Boolean = false
+
     private suspend fun inspectLocked(bytes: ByteArray, password: CharArray): Outcome<List<CertificateCandidate>, VaultError> {
         val ruc = try {
             issuerDao.get()?.ruc
