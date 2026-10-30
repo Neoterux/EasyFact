@@ -23,15 +23,19 @@ import androidx.lifecycle.viewModelScope
 import com.neoterux.easyfact.R
 import com.neoterux.easyfact.data.repository.EnvironmentRepository
 import com.neoterux.easyfact.data.repository.IssuerRepository
+import com.neoterux.easyfact.feature.vault.domain.CertificateVault
+import com.neoterux.easyfact.feature.vault.domain.VaultState
 import com.neoterux.easyfact.invoicing.mapping.Environment
 import com.neoterux.easyfact.invoicing.setup.IssuerReadiness
 import com.neoterux.easyfact.shared.environment.EnvironmentLabels
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.Clock
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 
 /** The rows of the setup hub (D-01). Later plans add the issuer, certificate and sequential rows. */
@@ -64,13 +68,17 @@ data class SetupHubUiState(
 class SetupHubViewModel internal constructor(
     activeEnvironment: Flow<Environment>,
     issuerReadiness: Flow<IssuerReadiness>,
+    vaultState: Flow<VaultState> = flowOf(VaultState.Empty),
+    clock: Clock = Clock.systemUTC(),
 ) : ViewModel() {
 
     @Inject
     constructor(
         environmentRepository: EnvironmentRepository,
         issuerRepository: IssuerRepository,
-    ) : this(environmentRepository.activeEnvironment, issuerRepository.observeReadiness())
+        vault: CertificateVault,
+        clock: Clock,
+    ) : this(environmentRepository.activeEnvironment, issuerRepository.observeReadiness(), vault.state, clock)
 
     val uiState: StateFlow<SetupHubUiState> = combine(activeEnvironment, issuerReadiness) { environment, issuer ->
         SetupHubUiState(

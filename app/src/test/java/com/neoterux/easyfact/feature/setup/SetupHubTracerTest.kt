@@ -26,6 +26,7 @@ import com.neoterux.easyfact.data.repository.EnvironmentRepository
 import com.neoterux.easyfact.data.repository.IssuerRepository
 import com.neoterux.easyfact.feature.setup.ui.SetupHubViewModel
 import com.neoterux.easyfact.feature.setup.ui.SetupItem
+import com.neoterux.easyfact.feature.vault.VaultRig
 import com.neoterux.easyfact.invoicing.mapping.Environment
 import com.neoterux.easyfact.invoicing.setup.IssuerReadiness
 import java.time.Clock
@@ -55,6 +56,7 @@ class SetupHubTracerTest {
 
     private lateinit var database: AppDatabase
     private var viewModel: SetupHubViewModel? = null
+    private var rig: VaultRig? = null
 
     @Before
     fun open() {
@@ -68,6 +70,7 @@ class SetupHubTracerTest {
     fun close() {
         // Stop the state holder's collection before the database it reads is closed.
         viewModel?.viewModelScope?.cancel()
+        rig?.close()
         database.close()
         Dispatchers.resetMain()
     }
@@ -75,12 +78,14 @@ class SetupHubTracerTest {
     @Test
     fun aFreshInstallShowsTheTestEnvironmentRowReadFromRoom() = runTest {
         val issuers = IssuerRepository(database.issuerProfileDao(), Clock.systemUTC())
-        val vm = SetupHubViewModel(EnvironmentRepository(database.appSettingsDao()), issuers).also { viewModel = it }
+        val vault = VaultRig().also { rig = it }.vault
+        val vm = SetupHubViewModel(EnvironmentRepository(database.appSettingsDao()), issuers, vault, Clock.systemUTC())
+            .also { viewModel = it }
 
         val state = vm.uiState.first { it.environment != null }
 
         assertEquals(Environment.TEST, state.environment)
-        assertEquals(listOf(SetupItem.ISSUER, SetupItem.ENVIRONMENT), state.rows.map { it.item })
+        assertEquals(listOf(SetupItem.ISSUER, SetupItem.CERTIFICATE, SetupItem.ENVIRONMENT), state.rows.map { it.item })
         val row = state.rows.last()
         assertEquals(SetupItem.ENVIRONMENT, row.item)
         assertEquals(R.string.setup_row_environment, row.title)
