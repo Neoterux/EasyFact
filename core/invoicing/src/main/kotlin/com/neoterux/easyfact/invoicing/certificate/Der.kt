@@ -49,6 +49,14 @@ internal object Der {
     private const val TAG_NUMBER_MASK = 0x1F
     private const val HIGH_TAG_NUMBER = 0x1F
 
+    private const val TAG_SEQUENCE_CONSTRUCTED = 0x30
+    private const val TAG_INTEGER = 2
+    private const val TAG_OBJECT_IDENTIFIER = 6
+    private const val OID_VALUE_MASK = 0x7F
+    private const val OID_BITS_PER_BYTE = 7
+    private const val MAX_ARC_BYTES = 9
+    private const val OID_SECOND_ARC_SPAN = 40L
+    private const val OID_FIRST_ARC_SPAN = 80L
     private const val TAG_BIT_STRING = 3
     private const val TAG_OCTET_STRING = 4
     private const val TAG_NUMERIC_STRING = 18
@@ -78,6 +86,92 @@ internal object Der {
         if (reader.readRange(0, bytes.size, 1) == Status.OK) reader.leaves else null
     } catch (_: RuntimeException) {
         null
+    }
+
+    /**
+     * The dotted object identifier of the digest algorithm of the MAC that protects a PKCS#12 file
+     * (`PFX.macData.mac.digestAlgorithm.algorithm`), or `null` when [store] is not a PFX, carries no
+     * MAC, or cannot be read.
+     *
+     * This is a fixed-path walk, not a general read: it follows the one route to the OID and skips
+     * everything else by its length, so it touches a constant number of elements and cannot be made
+     * to run away. Like [stringLeaves] it accepts only definite lengths, never reads past the input
+     * and signals no failure by exception. A file whose outer layers use the indefinite-length BER
+     * form therefore yields `null`; [Pkcs12FailureClassifier] reads that as an unsupported file.
+     */
+    fun pfxMacDigestOid(store: ByteArray): String? = try {
+        macDigestOid(store)
+    } catch (_: RuntimeException) {
+        null
+    }
+
+    private class Element(val tag: Int, val contentStart: Int, val end: Int)
+
+    /** The element that starts at [position] and must end by [limit], or `null` when it does not fit. */
+    private fun element(bytes: ByteArray, position: Int, limit: Int): Element? {
+        if (position + 1 >= limit) return null
+        val tag = bytes[position].toInt() and BYTE_MASK
+        if (tag and TAG_NUMBER_MASK == HIGH_TAG_NUMBER) return null
+        val first = bytes[position + 1].toInt() and BYTE_MASK
+        var contentStart = position + 2
+        val length: Long
+        if (first and LONG_FORM_BIT == 0) {
+            length = first.toLong()
+        } else {
+            if (first == INDEFINITE_LENGTH) return null
+            val count = first and LONG_FORM_BIT.inv()
+            if (count > MAX_LENGTH_BYTES || contentStart + count > limit) return null
+            var value = 0L
+            for (i in 0 until count) value = (value shl BITS_PER_BYTE) or (bytes[contentStart + i].toLong() and BYTE_MASK.toLong())
+            length = value
+            contentStart += count
+        }
+        if (length > (limit - contentStart).toLong()) return null
+        return Element(tag, contentStart, contentStart + length.toInt())
+    }
+
+    /** The first child of the constructed [parent], which must carry [expectedTag]. */
+    private fun firstChild(bytes: ByteArray, parent: Element, expectedTag: Int): Element? {
+        val child = element(bytes, parent.contentStart, parent.end) ?: return null
+        return if (child.tag == expectedTag) child else null
+    }
+
+    private fun macDigestOid(bytes: ByteArray): String? {
+        val pfx = element(bytes, 0, bytes.size)?.takeIf { it.tag == TAG_SEQUENCE_CONSTRUCTED } ?: return null
+        val version = firstChild(bytes, pfx, TAG_INTEGER) ?: return null
+        val authSafe = element(bytes, version.end, pfx.end)?.takeIf { it.tag == TAG_SEQUENCE_CONSTRUCTED } ?: return null
+        val macData = element(bytes, authSafe.end, pfx.end)?.takeIf { it.tag == TAG_SEQUENCE_CONSTRUCTED } ?: return null
+        val digestInfo = firstChild(bytes, macData, TAG_SEQUENCE_CONSTRUCTED) ?: return null
+        val algorithm = firstChild(bytes, digestInfo, TAG_SEQUENCE_CONSTRUCTED) ?: return null
+        val oid = firstChild(bytes, algorithm, TAG_OBJECT_IDENTIFIER) ?: return null
+        return decodeOid(bytes, oid.contentStart, oid.end)
+    }
+
+    /** Dotted notation for the OID contents in `[start, end)`, or `null` when empty, truncated or an arc exceeds 63 bits. */
+    private fun decodeOid(bytes: ByteArray, start: Int, end: Int): String? {
+        if (start >= end) return null
+        val arcs = ArrayList<Long>()
+        var value = 0L
+        var arcBytes = 0
+        for (i in start until end) {
+            val b = bytes[i].toInt() and BYTE_MASK
+            arcBytes += 1
+            if (arcBytes > MAX_ARC_BYTES) return null
+            value = (value shl OID_BITS_PER_BYTE) or (b and OID_VALUE_MASK).toLong()
+            if (b and LONG_FORM_BIT == 0) {
+                arcs.add(value)
+                value = 0L
+                arcBytes = 0
+            }
+        }
+        if (arcBytes != 0) return null
+        val head = arcs[0]
+        val first = if (head < OID_FIRST_ARC_SPAN) head / OID_SECOND_ARC_SPAN else 2L
+        val second = head - first * OID_SECOND_ARC_SPAN
+        return buildString {
+            append(first).append('.').append(second)
+            for (i in 1 until arcs.size) append('.').append(arcs[i])
+        }
     }
 
     private class Reader(private val bytes: ByteArray) {
