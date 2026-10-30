@@ -259,22 +259,28 @@ class InvoiceMapperTest {
     }
 
     @Test
-    fun aProviderRucIsWrittenAsAnAdditionalFieldAndPassesTheGate() {
-        val request = MapperFixtures.request(issuer = MapperFixtures.issuer(providerRuc = SyntheticIdentifiers.RUC))
-        val mapped = MapperFixtures.mappedOk("with provider ruc", request)
+    fun everyInvoiceCarriesRucProveedorWithTheIssuerRucAndPassesTheGate() {
+        val mapped = MapperFixtures.mappedOk("with ruc proveedor", MapperFixtures.request())
         val xml = MapperFixtures.xml(mapped)
 
         XsdGate.validate(mapped.value.document.octets())
-        assertShape("with provider ruc", xml)
+        assertShape("with ruc proveedor", xml)
         assertTrue(xml.contains("<campoAdicional nombre=\"RUC Proveedor\">${SyntheticIdentifiers.RUC}</campoAdicional>"))
     }
 
     @Test
-    fun noProviderRucMeansNoRucProveedorEntry() {
-        val mapped = MapperFixtures.mappedOk("without provider ruc", MapperFixtures.request())
+    fun rucProveedorAppearsExactlyOnceWhateverTheBuyerAndTheTemplateHold() {
+        val requests = listOf(
+            MapperFixtures.request(),
+            MapperFixtures.request(buyer = MapperFixtures.buyer(address = "Avenida Falsa 456", phone = "02 000 0000")),
+            MapperFixtures.request(templateFields = templateFields(3)),
+            MapperFixtures.request(issuer = MapperFixtures.issuer(rimpeLegend = RimpeLegend.EMPRENDEDOR)),
+        )
 
-        XsdGate.validate(mapped.value.document.octets())
-        assertFalse(MapperFixtures.xml(mapped).contains("RUC Proveedor"))
+        for ((index, request) in requests.withIndex()) {
+            val names = MapperFixtures.additionalNames(MapperFixtures.xml(MapperFixtures.mappedOk("proveedor $index", request)))
+            assertEquals("request $index", 1, names.count { it == "RUC Proveedor" })
+        }
     }
 
     @Test
@@ -294,7 +300,6 @@ class InvoiceMapperTest {
     @Test
     fun fifteenAdditionalEntriesMapAndPassTheGate() {
         val request = MapperFixtures.request(
-            issuer = MapperFixtures.issuer(providerRuc = SyntheticIdentifiers.RUC),
             buyer = MapperFixtures.buyer(address = "Avenida Falsa 456", phone = "02 000 0000"),
             templateFields = templateFields(11),
         )
@@ -346,7 +351,6 @@ class InvoiceMapperTest {
     @Test
     fun additionalFieldsAreWrittenInTheDecidedOrder() {
         val request = MapperFixtures.request(
-            issuer = MapperFixtures.issuer(providerRuc = SyntheticIdentifiers.RUC),
             buyer = MapperFixtures.buyer(address = "Avenida Falsa 456", phone = "02 000 0000"),
             templateFields = listOf(TemplateField("Paciente", "Persona de prueba"), TemplateField("Periodo", "Octubre 2026")),
         )
@@ -363,7 +367,7 @@ class InvoiceMapperTest {
         )
         val names = MapperFixtures.additionalNames(MapperFixtures.xml(MapperFixtures.mappedOk("sparse", request)))
 
-        assertEquals(listOf("Email", phoneName, "Paciente"), names)
+        assertEquals(listOf("Email", phoneName, "RUC Proveedor", "Paciente"), names)
     }
 
     @Test
@@ -371,47 +375,17 @@ class InvoiceMapperTest {
         val request = MapperFixtures.request(buyer = MapperFixtures.buyer(address = "   ", phone = ""))
         val xml = MapperFixtures.xml(MapperFixtures.mappedOk("blank optional", request))
 
-        assertEquals(listOf("Email"), MapperFixtures.additionalNames(xml))
+        assertEquals(listOf("Email", "RUC Proveedor"), MapperFixtures.additionalNames(xml))
     }
 
     @Test
     fun theSixteenthAdditionalEntryIsRefusedBeforeTheWriter() {
         val request = MapperFixtures.request(
-            issuer = MapperFixtures.issuer(providerRuc = SyntheticIdentifiers.RUC),
             buyer = MapperFixtures.buyer(address = "Avenida Falsa 456", phone = "02 000 0000"),
             templateFields = templateFields(12),
         )
 
         assertEquals(MappingError.TooManyAdditionalFields(15, 16), MapperFixtures.refusal("sixteen entries", request))
-    }
-
-    // --- provider RUC (D-19) ------------------------------------------------------------------------
-
-    @Test
-    fun aProviderRucThatIsNotThirteenAsciiDigitsIsMalformed() {
-        val tooShort = SyntheticIdentifiers.RUC.dropLast(1)
-        val tooLong = SyntheticIdentifiers.RUC + "1"
-        val withLetter = SyntheticIdentifiers.RUC.dropLast(1) + "A"
-        val arabicIndic = "٩".repeat(13)
-        for ((variant, value) in listOf(
-            "too short" to tooShort,
-            "too long" to tooLong,
-            "letter" to withLetter,
-            "arabic-indic digits" to arabicIndic,
-            "empty" to "",
-            "inner space" to (SyntheticIdentifiers.RUC.take(5) + " " + SyntheticIdentifiers.RUC.drop(5)),
-        )) {
-            val request = MapperFixtures.request(issuer = MapperFixtures.issuer(providerRuc = value))
-            assertEquals(variant, MappingError.ProviderRucMalformed, MapperFixtures.refusal("provider ruc $variant", request))
-        }
-    }
-
-    @Test
-    fun aProviderRucWithSurroundingSpacesIsTrimmed() {
-        val request = MapperFixtures.request(issuer = MapperFixtures.issuer(providerRuc = " ${SyntheticIdentifiers.RUC} "))
-        val xml = MapperFixtures.xml(MapperFixtures.mappedOk("trimmed provider ruc", request))
-
-        assertTrue(xml.contains("<campoAdicional nombre=\"RUC Proveedor\">${SyntheticIdentifiers.RUC}</campoAdicional>"))
     }
 
     // --- consumidor final (D-31) ---------------------------------------------------------------------
@@ -745,7 +719,7 @@ class InvoiceMapperTest {
     @Test
     fun theMappingNeverProducesTheUnsupportedBlocks() {
         val request = MapperFixtures.request(
-            issuer = MapperFixtures.issuer(rimpeLegend = RimpeLegend.EMPRENDEDOR, providerRuc = SyntheticIdentifiers.RUC),
+            issuer = MapperFixtures.issuer(rimpeLegend = RimpeLegend.EMPRENDEDOR),
             buyer = MapperFixtures.buyer(address = "Avenida Falsa 456", phone = "02 000 0000"),
             templateFields = templateFields(2),
         )
@@ -769,23 +743,12 @@ class InvoiceMapperTest {
     // --- order of the refusals ---------------------------------------------------------------------------------
 
     @Test
-    fun aTextRefusalComesBeforeAProviderRucRefusal() {
+    fun aTextRefusalComesBeforeAnArithmeticRefusal() {
         val request = MapperFixtures.request(
-            issuer = MapperFixtures.issuer(providerRuc = "not digits"),
-            lines = listOf(MapperFixtures.line(description = " ")),
+            lines = listOf(MapperFixtures.line(description = " "), MapperFixtures.line(ivaRateCode = "99")),
         )
 
-        assertEquals(MappingError.Text(SanitizerError.Empty("descripcion")), MapperFixtures.refusal("text before provider", request))
-    }
-
-    @Test
-    fun aProviderRucRefusalComesBeforeAnArithmeticRefusal() {
-        val request = MapperFixtures.request(
-            issuer = MapperFixtures.issuer(providerRuc = "not digits"),
-            lines = listOf(MapperFixtures.line(ivaRateCode = "99")),
-        )
-
-        assertEquals(MappingError.ProviderRucMalformed, MapperFixtures.refusal("provider before totals", request))
+        assertEquals(MappingError.Text(SanitizerError.Empty("descripcion")), MapperFixtures.refusal("text before totals", request))
     }
 
     @Test
@@ -823,7 +786,6 @@ class InvoiceMapperTest {
             MapperFixtures.request(lines = listOf(MapperFixtures.line(description = secret.repeat(40)))),
             MapperFixtures.request(lines = listOf(MapperFixtures.line(description = "$secret $marker"))),
             MapperFixtures.request(buyer = MapperFixtures.buyer(legalName = "$secret\u0007")),
-            MapperFixtures.request(issuer = MapperFixtures.issuer(providerRuc = secret)),
             MapperFixtures.request(templateFields = (1..16).map { TemplateField("$secret $it", secret) }),
             MapperFixtures.request(
                 buyer = MapperFixtures.buyer(idType = BuyerIdType.CONSUMIDOR_FINAL, identification = secret),
