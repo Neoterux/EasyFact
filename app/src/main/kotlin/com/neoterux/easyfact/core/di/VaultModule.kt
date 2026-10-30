@@ -20,7 +20,10 @@ package com.neoterux.easyfact.core.di
 import android.content.Context
 import com.neoterux.easyfact.feature.vault.domain.CertificateFiles
 import com.neoterux.easyfact.feature.vault.domain.DeviceAuthenticator
+import com.neoterux.easyfact.feature.vault.domain.DeviceSecurity
+import com.neoterux.easyfact.feature.vault.domain.PinPolicy
 import com.neoterux.easyfact.feature.vault.domain.VaultKeys
+import com.neoterux.easyfact.feature.vault.platform.AndroidDeviceSecurity
 import com.neoterux.easyfact.feature.vault.platform.AndroidKeystoreKeys
 import com.neoterux.easyfact.feature.vault.platform.NoBackupCertificateFiles
 import com.neoterux.easyfact.feature.vault.platform.PlatformDeviceAuthenticator
@@ -34,7 +37,8 @@ import java.io.File
 import javax.inject.Singleton
 
 /**
- * Binds the platform side of the certificate vault: the file store, the Keystore keys and the device prompt.
+ * Binds the platform side of the certificate vault: the file store, the Keystore keys, the device prompt and the
+ * lock-screen check, plus the shipped PIN policy.
  *
  * The certificate directory lives under the app's no-backup files directory, which the platform excludes from
  * backup and device transfer independently of the backup rule files (AGENTS.md section 6.4). The device tests
@@ -50,9 +54,16 @@ abstract class VaultModule {
     @Binds
     abstract fun deviceAuthenticator(impl: PlatformDeviceAuthenticator): DeviceAuthenticator
 
+    @Binds
+    abstract fun deviceSecurity(impl: AndroidDeviceSecurity): DeviceSecurity
+
     companion object {
 
         private const val CERTIFICATE_DIRECTORY = "certificate"
+
+        /** The PIN rules of D-10 at their shipped values; tests build the policy themselves with fewer iterations. */
+        @Provides
+        fun pinPolicy(): PinPolicy = PinPolicy()
 
         @Provides
         @Singleton

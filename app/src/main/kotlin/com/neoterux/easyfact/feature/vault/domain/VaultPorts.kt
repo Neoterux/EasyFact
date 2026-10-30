@@ -92,3 +92,8 @@ interface CertificateFiles {
     /** Every name in the directory, temporary files included. */
     fun list(): Set<String>
 }
+
+/** Whether the phone has a secure lock screen, which decides which protection modes the vault offers (D-09). */
+fun interface DeviceSecurity {
+    fun isDeviceSecure(): Boolean
+}

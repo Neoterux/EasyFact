@@ -23,12 +23,39 @@ import java.time.Instant
 /**
  * How the stored `.p12` password is protected. The database column holds the enum name.
  *
- * Only the device-credential mode exists so far: the app-PIN and ask-every-time modes for phones without a
- * secure lock screen (D-09, D-10) are added by a later plan, together with the code that handles them.
+ * A phone with a secure lock screen offers only [DEVICE_CREDENTIAL]; a phone without one offers [APP_PIN] and
+ * [ASK_EACH_TIME] (D-09). [CertificateVault.availableModes] is the single place that decides which.
  */
 enum class ProtectionMode {
     /** Sealed under a Keystore key that needs the phone's biometric or lock-screen credential for every use. */
     DEVICE_CREDENTIAL,
+
+    /** Sealed under a key derived from a PIN the user types, then sealed again under a non-auth Keystore key (D-10). */
+    APP_PIN,
+
+    /** Nothing is kept: the user types the `.p12` password every time the certificate signs (D-09). */
+    ASK_EACH_TIME,
+}
+
+/**
+ * The secret a user types to release the certificate for one signing. Which variant is needed depends on the
+ * stored [ProtectionMode]; [DEVICE_CREDENTIAL][ProtectionMode.DEVICE_CREDENTIAL] needs none, because the device
+ * prompt is the secret.
+ *
+ * The vault never wipes these arrays: the caller owns them. [toString] is fixed text, so a secret cannot reach a
+ * log or a diagnostics bundle through string rendering.
+ */
+sealed interface UnlockSecret {
+
+    /** The app PIN, ASCII digits only. */
+    class Pin(val digits: CharArray) : UnlockSecret {
+        override fun toString(): String = "UnlockSecret.Pin(redacted)"
+    }
+
+    /** The `.p12` password typed for this one use. */
+    class Password(val chars: CharArray) : UnlockSecret {
+        override fun toString(): String = "UnlockSecret.Password(redacted)"
+    }
 }
 
 /**
@@ -128,4 +155,22 @@ sealed interface VaultError {
 
     /** Storage or sealing failed at [stage]; whatever was stored before the call is unchanged. */
     data class StorageFailed(val stage: VaultStage) : VaultError
+
+    /** The PIN is not at least the minimum number of ASCII digits. Nothing was stored or counted. */
+    data object PinInvalid : VaultError
+
+    /** The PIN was wrong; [attemptsLeft] more wrong ones discard the PIN-sealed copy (D-10). */
+    data class WrongPin(val attemptsLeft: Int) : VaultError
+
+    /** Too many recent wrong PINs: no attempt is accepted before [retryAt]. No key was derived. */
+    data class PinThrottled(val retryAt: Instant) : VaultError
+
+    /** The last allowed attempt failed: the PIN-sealed copy was discarded and the password must be typed again. */
+    data object PinLockedOut : VaultError
+
+    /** The stored protection mode needs a secret ([UnlockSecret.Pin] or [UnlockSecret.Password]) and none fitting was given. */
+    data object SecretRequired : VaultError
+
+    /** The requested protection mode is not offered on this phone (D-09). Nothing was stored. */
+    data object ModeUnavailable : VaultError
 }

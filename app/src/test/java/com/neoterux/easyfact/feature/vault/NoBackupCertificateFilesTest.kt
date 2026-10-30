@@ -22,6 +22,7 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.neoterux.easyfact.core.log.Logger
 import com.neoterux.easyfact.data.local.AppDatabase
 import com.neoterux.easyfact.feature.vault.domain.CertificateVault
+import com.neoterux.easyfact.feature.vault.domain.PinPolicy
 import com.neoterux.easyfact.feature.vault.domain.ProtectionMode
 import com.neoterux.easyfact.feature.vault.platform.NoBackupCertificateFiles
 import com.neoterux.easyfact.invoicing.certificate.CertificateCandidate
@@ -70,6 +71,8 @@ class NoBackupCertificateFilesTest {
             keys,
             ApprovingAuthenticator(),
             files,
+            FakeDeviceSecurity(secure = true),
+            PinPolicy(iterations = FAST_PIN_ITERATIONS),
             VaultFixtures.clock,
             Logger(CapturingLogSink()),
         )

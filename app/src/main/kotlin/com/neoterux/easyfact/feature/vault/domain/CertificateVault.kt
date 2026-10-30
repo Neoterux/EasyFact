@@ -61,6 +61,8 @@ class CertificateVault @Inject constructor(
     private val keys: VaultKeys,
     private val authenticator: DeviceAuthenticator,
     private val files: CertificateFiles,
+    private val deviceSecurity: DeviceSecurity,
+    private val pinPolicy: PinPolicy,
     private val clock: Clock,
     private val logger: Logger,
 ) {
@@ -69,6 +71,12 @@ class CertificateVault @Inject constructor(
 
     /** The vault as the Setup hub reads it, re-emitted whenever the row changes. */
     val state: Flow<VaultState> = dao.observe().map { row -> if (row == null) VaultState.Empty else stateOf(row) }
+
+    /**
+     * The protection modes this phone offers: the device credential when it has a secure lock screen, otherwise the
+     * app PIN and ask-each-time (D-09). Read on every call, because the lock screen can change under the app.
+     */
+    fun availableModes(): List<ProtectionMode> = listOf(ProtectionMode.DEVICE_CREDENTIAL)
 
     /**
      * The signing entries of [bytes] for the issuer saved so far, or why none qualifies. The issuer RUC is `null`
@@ -92,14 +100,16 @@ class CertificateVault @Inject constructor(
         password: CharArray,
         candidate: CertificateCandidate,
         mode: ProtectionMode,
-    ): Outcome<CertificateSummary, VaultError> = mutex.withLock { commitLocked(bytes, password, candidate, mode) }
+        pin: CharArray? = null,
+    ): Outcome<CertificateSummary, VaultError> = mutex.withLock { commitLocked(bytes, password, candidate, mode, pin) }
 
     /**
      * The signing identity of the stored entry. The user authenticates on the device before the password is
      * released (D-07). A permanently invalidated key marks the row as needing the password again and keeps the
      * file (D-12).
      */
-    suspend fun unlockForSigning(): Outcome<SigningIdentity, VaultError> = mutex.withLock { unlockLocked() }
+    suspend fun unlockForSigning(secret: UnlockSecret? = null): Outcome<SigningIdentity, VaultError> =
+        mutex.withLock { unlockLocked() }
 
     /**
      * Deletes the file, the sealed password and both keys, and clears the vault row (D-18). Issuer data and
@@ -131,7 +141,9 @@ class CertificateVault @Inject constructor(
         password: CharArray,
         candidate: CertificateCandidate,
         mode: ProtectionMode,
+        pin: CharArray?,
     ): Outcome<CertificateSummary, VaultError> {
+        if (mode != ProtectionMode.DEVICE_CREDENTIAL) return Outcome.Err(VaultError.ModeUnavailable)
         val candidates = when (val inspected = inspectLocked(bytes, password)) {
             is Outcome.Ok -> inspected.value
             is Outcome.Err -> return inspected

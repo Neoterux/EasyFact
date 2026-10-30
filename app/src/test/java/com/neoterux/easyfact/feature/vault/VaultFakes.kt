@@ -30,6 +30,8 @@ import com.neoterux.easyfact.feature.vault.domain.AuthResult
 import com.neoterux.easyfact.feature.vault.domain.CertificateFiles
 import com.neoterux.easyfact.feature.vault.domain.CertificateVault
 import com.neoterux.easyfact.feature.vault.domain.DeviceAuthenticator
+import com.neoterux.easyfact.feature.vault.domain.DeviceSecurity
+import com.neoterux.easyfact.feature.vault.domain.PinPolicy
 import com.neoterux.easyfact.feature.vault.domain.VaultError
 import com.neoterux.easyfact.feature.vault.domain.VaultKeys
 import com.neoterux.easyfact.feature.vault.domain.VaultStage
@@ -43,6 +45,7 @@ import com.neoterux.easyfact.testing.SyntheticIdentity
 import java.security.GeneralSecurityException
 import java.time.Clock
 import java.time.Instant
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -163,6 +166,26 @@ class MemoryCertificateFiles : CertificateFiles {
     }
 }
 
+/** The phone's lock screen: set [secure] to `false` for a phone without one. */
+class FakeDeviceSecurity(@Volatile var secure: Boolean = true) : DeviceSecurity {
+    override fun isDeviceSecure(): Boolean = secure
+}
+
+/** A clock a test moves by hand, starting at [VaultFixtures.now]. */
+class MutableClock(@Volatile var current: Instant = VaultFixtures.now) : Clock() {
+
+    override fun getZone(): ZoneId = ZoneOffset.UTC
+
+    override fun withZone(zone: ZoneId): Clock = this
+
+    override fun instant(): Instant = current
+
+    /** Moves the clock forward by [amount]. */
+    fun advance(amount: java.time.Duration) {
+        current = current.plus(amount)
+    }
+}
+
 /** Collects what reaches the log, so a test can prove a secret did not. */
 class CapturingLogSink : LogSink {
     val lines: MutableList<String> = CopyOnWriteArrayList()
@@ -229,8 +252,16 @@ object VaultFixtures {
     )
 }
 
-/** A vault wired to an in-memory database and the fakes above. */
-class VaultRig(wrapDao: (CertificateVaultDao) -> CertificateVaultDao = { it }) {
+/**
+ * A vault wired to an in-memory database and the fakes above. The phone has a lock screen unless [security] says
+ * otherwise, and [pinPolicy] defaults to few PBKDF2 rounds so a test does not wait for the shipped 600,000.
+ */
+class VaultRig(
+    val security: FakeDeviceSecurity = FakeDeviceSecurity(secure = true),
+    val clock: MutableClock = MutableClock(),
+    val pinPolicy: PinPolicy = PinPolicy(iterations = FAST_PIN_ITERATIONS),
+    wrapDao: (CertificateVaultDao) -> CertificateVaultDao = { it },
+) {
 
     val db: AppDatabase = Room.inMemoryDatabaseBuilder<AppDatabase>().setDriver(BundledSQLiteDriver()).build()
     val keys = SoftwareVaultKeys()
@@ -238,10 +269,13 @@ class VaultRig(wrapDao: (CertificateVaultDao) -> CertificateVaultDao = { it }) {
     val files = MemoryCertificateFiles()
     val log = CapturingLogSink()
     val dao: CertificateVaultDao = db.certificateVaultDao()
-    val vault = CertificateVault(wrapDao(dao), db.issuerProfileDao(), keys, authenticator, files, VaultFixtures.clock, Logger(log))
+    val vault = CertificateVault(wrapDao(dao), db.issuerProfileDao(), keys, authenticator, files, security, pinPolicy, clock, Logger(log))
 
     fun close() = db.close()
 }
+
+/** PBKDF2 rounds used by tests: enough to exercise the derivation, few enough to stay in milliseconds. */
+const val FAST_PIN_ITERATIONS: Int = 1_000
 
 /** `true` when [needle] occurs as a contiguous run inside [haystack]. */
 fun containsRun(haystack: ByteArray, needle: ByteArray): Boolean {
