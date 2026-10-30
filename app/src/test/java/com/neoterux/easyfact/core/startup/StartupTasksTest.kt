@@ -84,11 +84,13 @@ class StartupTasksTest {
         val executor = Executors.newSingleThreadExecutor { Thread(it, "startup-test-io") }
         val io = executor.asCoroutineDispatcher()
         try {
+            // With assertions on, the coroutine debugger appends " @coroutine#N" to the thread's name while it runs.
+            fun threadName() = Thread.currentThread().name.substringBefore(" @")
             val counterThread = mutableListOf<String>()
             val sweepThread = mutableListOf<String>()
             val startup = StartupTasks(
-                counterCheck = { synchronized(counterThread) { counterThread += Thread.currentThread().name } },
-                vaultSweep = { synchronized(sweepThread) { sweepThread += Thread.currentThread().name } },
+                counterCheck = { synchronized(counterThread) { counterThread += threadName() } },
+                vaultSweep = { synchronized(sweepThread) { sweepThread += threadName() } },
                 scope = CoroutineScope(SupervisorJob()),
                 io = io,
                 logger = logger,

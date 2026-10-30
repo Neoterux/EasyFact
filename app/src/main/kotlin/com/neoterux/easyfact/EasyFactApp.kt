@@ -18,8 +18,23 @@
 package com.neoterux.easyfact
 
 import android.app.Application
+import com.neoterux.easyfact.core.startup.StartupTasks
 import dagger.hilt.android.HiltAndroidApp
+import javax.inject.Inject
 
-/** The application class: it exists to host the Hilt component and does no work at startup. */
+/**
+ * The application class: it hosts the Hilt component and starts the background startup tasks (REC-06). Nothing else
+ * happens here, and [StartupTasks.launch] returns at once, so no work runs on the main thread.
+ */
 @HiltAndroidApp
-class EasyFactApp : Application()
+class EasyFactApp : Application() {
+
+    @Inject
+    lateinit var startupTasks: StartupTasks
+
+    override fun onCreate() {
+        // The generated base class injects the fields in super.onCreate(), so the tasks are available after it.
+        super.onCreate()
+        startupTasks.launch()
+    }
+}
