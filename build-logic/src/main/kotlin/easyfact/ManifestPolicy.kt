@@ -91,11 +91,15 @@ object ManifestPolicy {
     /**
      * Exported components permitted in the **debug** variant only (owner decision Q6).
      * `androidx.activity.ComponentActivity` is merged in by the Compose `ui-test-manifest`
-     * `debugImplementation` so that Compose UI tests can launch bare content. It must never appear
-     * in a release manifest, so [exportedComponentsFor] adds it for `debug` and for nothing else.
+     * `debugImplementation` so that Compose UI tests can launch bare content.
+     * `androidx.compose.ui.tooling.PreviewActivity` is merged in by the `ui-tooling`
+     * `debugImplementation` so that Android Studio can render and deploy `@Preview` functions.
+     * Neither may appear in a release manifest, so [exportedComponentsFor] adds them for `debug`
+     * and for nothing else.
      */
     val DEBUG_EXPORTED_COMPONENTS: List<String> = listOf(
         "androidx.activity.ComponentActivity",
+        "androidx.compose.ui.tooling.PreviewActivity",
     )
 
     /** The exported-component allowlist for [buildType]: the shared list, plus the debug allowance in `debug`. */

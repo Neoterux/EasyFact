@@ -123,6 +123,19 @@ class ManifestPolicyTest {
     }
 
     @Test
+    fun debugAllowanceAcceptsThePreviewActivityAndReleaseDoesNot() {
+        val body = """<activity android:name="androidx.compose.ui.tooling.PreviewActivity" android:exported="true" />"""
+        assertEquals(
+            emptyList<String>(),
+            violations(manifest(app = body), exported = ManifestPolicy.exportedComponentsFor("debug")),
+        )
+        assertEquals(
+            listOf("UNEXPECTED EXPORTED COMPONENT androidx.compose.ui.tooling.PreviewActivity"),
+            violations(manifest(app = body), exported = ManifestPolicy.exportedComponentsFor("release")),
+        )
+    }
+
+    @Test
     fun releaseStillReportsTheComposeTestActivity() {
         val body = """<activity android:name="androidx.activity.ComponentActivity" android:exported="true" />"""
         val expected = listOf("UNEXPECTED EXPORTED COMPONENT androidx.activity.ComponentActivity")

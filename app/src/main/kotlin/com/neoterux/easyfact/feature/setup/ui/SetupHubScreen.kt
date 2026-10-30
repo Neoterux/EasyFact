@@ -17,6 +17,7 @@
 
 package com.neoterux.easyfact.feature.setup.ui
 
+import android.content.res.Configuration
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,10 +40,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.neoterux.easyfact.R
+import com.neoterux.easyfact.core.ui.EasyFactTheme
+import com.neoterux.easyfact.invoicing.mapping.Environment
+import com.neoterux.easyfact.shared.environment.EnvironmentLabels
+import com.neoterux.easyfact.shared.environment.TestEnvironmentBand
 
 /** Wires [SetupHubViewModel] to [SetupHubScreen]. Opening a row does nothing yet; the row screens arrive with their plans. */
 @Composable
@@ -93,4 +100,37 @@ private fun SetupRow(row: SetupRowUi, onClick: () -> Unit) {
             style = MaterialTheme.typography.titleMedium,
         )
     }
+}
+
+private val previewState = SetupHubUiState(
+    environment = Environment.TEST,
+    rows = listOf(
+        SetupRowUi(
+            item = SetupItem.ENVIRONMENT,
+            title = R.string.setup_row_environment,
+            status = EnvironmentLabels.name(Environment.TEST),
+            passed = true,
+        ),
+    ),
+)
+
+@Preview(name = "Setup hub, light", showSystemUi = true)
+@Preview(name = "Setup hub, dark", showSystemUi = true, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Setup hub, largest font", showSystemUi = true, fontScale = 2f)
+@Composable
+private fun SetupHubScreenPreview() {
+    EasyFactTheme {
+        Surface {
+            Column {
+                TestEnvironmentBand(environment = previewState.environment)
+                SetupHubScreen(state = previewState, onOpen = {})
+            }
+        }
+    }
+}
+
+@Preview(name = "Setup hub, before the environment is known", showBackground = true)
+@Composable
+private fun SetupHubScreenEmptyPreview() {
+    EasyFactTheme { Surface { SetupHubScreen(state = SetupHubUiState(), onOpen = {}) } }
 }
