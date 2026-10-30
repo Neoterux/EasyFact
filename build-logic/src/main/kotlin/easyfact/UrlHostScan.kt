@@ -37,7 +37,10 @@ object UrlHostScan {
      *
      * Hosts that join this list, each when its feature lands and not before, so that an allowlist
      * never permits what does not exist yet:
-     * - the SRI test and production hosts, and the taxpayer-lookup host, when the SRI client lands;
+     * - the SRI test host joined with the Phase 4 device-clock probe (D-05); the production host joins
+     *   only with the Phase 8 production sign-off (SETUP-17), never before, and a test case proves the
+     *   scan still reports it;
+     * - the taxpayer-lookup host, when the lookup client lands;
      * - `api.github.com` when the in-app updater lands;
      * - the XML namespace hosts that the signer's own output emits, when the signer lands.
      */
@@ -52,6 +55,10 @@ object UrlHostScan {
         "issuetracker.google.com",
         // Kotlin reflection: "Please follow/upvote https://youtrack.jetbrains.com/issue/KT-55980".
         "youtrack.jetbrains.com",
+        // The SRI test environment host: reached only by the D-05 clock probe (one HEAD request, the
+        // Date header) in Phase 4, and by the SRI client in Phase 6. The production host is deliberately
+        // absent until the Phase 8 sign-off.
+        "celcer.sri.gob.ec",
     )
 
     /**

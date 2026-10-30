@@ -85,6 +85,19 @@ class UrlHostScanTest {
     }
 
     @Test
+    fun sriTestHostIsAllowed() {
+        assertEquals(emptyList<String>(), scan("https://celcer.sri.gob.ec/comprobantes-electronicos-ws/"))
+    }
+
+    @Test
+    fun sriProductionHostIsStillReported() {
+        // A literal is fine here: this is build-logic test source, not shipping source.
+        val production = "cel.sri.gob.ec"
+
+        assertEquals(listOf("UNEXPECTED HOST $production"), scan("https://$production/comprobantes-electronicos-ws/"))
+    }
+
+    @Test
     fun allowlistComparisonIgnoresCase() {
         assertEquals(emptyList<String>(), UrlHostScan.violations(listOf("Developer.Android.COM"), listOf("developer.android.com")))
         assertTrue(UrlHostScan.violations(listOf("other.example.com"), listOf("developer.android.com")).isNotEmpty())
