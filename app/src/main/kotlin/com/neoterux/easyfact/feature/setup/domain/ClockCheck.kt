@@ -17,7 +17,9 @@
 
 package com.neoterux.easyfact.feature.setup.domain
 
+import com.neoterux.easyfact.data.remote.ServerTimeResult
 import com.neoterux.easyfact.data.remote.ServerTimeSource
+import com.neoterux.easyfact.data.remote.SriProbeHosts
 import com.neoterux.easyfact.data.repository.EnvironmentRepository
 import com.neoterux.easyfact.invoicing.mapping.Environment
 import com.neoterux.easyfact.invoicing.setup.ClockReadiness
@@ -26,6 +28,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 
 /**
  * The device-clock check against SRI time (SETUP-16, D-05, D-06).
@@ -54,5 +57,17 @@ class ClockCheck internal constructor(
     val last: StateFlow<ClockReadiness> = lastReading
 
     /** Measures now and publishes the reading. */
-    suspend fun check(): ClockReadiness = ClockReadiness.NotChecked
+    suspend fun check(): ClockReadiness {
+        val url = SriProbeHosts.probeUrl(activeEnvironment.first())
+        val reading = if (url == null) {
+            ClockReadiness.NotChecked
+        } else {
+            when (val result = source.measure(url)) {
+                is ServerTimeResult.Measured -> ClockReadiness.Measured(result.server, result.device)
+                is ServerTimeResult.Unavailable -> ClockReadiness.NotChecked
+            }
+        }
+        lastReading.value = reading
+        return reading
+    }
 }

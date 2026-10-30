@@ -37,5 +37,8 @@ object SriProbeHosts {
     const val TEST_PROBE_URL: String = "https://celcer.sri.gob.ec/comprobantes-electronicos-ws/"
 
     /** The probe address for [environment], or `null` when that environment must never be contacted. */
-    fun probeUrl(environment: Environment): URL? = null
+    fun probeUrl(environment: Environment): URL? = when (environment) {
+        Environment.TEST -> URL(TEST_PROBE_URL)
+        Environment.PRODUCTION -> null
+    }
 }
