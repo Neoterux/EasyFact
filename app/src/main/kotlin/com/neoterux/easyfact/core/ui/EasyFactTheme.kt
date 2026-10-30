@@ -18,10 +18,17 @@
 package com.neoterux.easyfact.core.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+
+/** The fixed light scheme (see [EasyFactTheme]). */
+internal val EasyFactLightColorScheme: ColorScheme = lightColorScheme()
+
+/** The fixed dark scheme (see [EasyFactTheme]). */
+internal val EasyFactDarkColorScheme: ColorScheme = darkColorScheme()
 
 /**
  * The app's Material 3 theme, light or dark by the system setting.
@@ -31,6 +38,6 @@ import androidx.compose.runtime.Composable
  */
 @Composable
 fun EasyFactTheme(content: @Composable () -> Unit) {
-    val colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
+    val colorScheme = if (isSystemInDarkTheme()) EasyFactDarkColorScheme else EasyFactLightColorScheme
     MaterialTheme(colorScheme = colorScheme, content = content)
 }
