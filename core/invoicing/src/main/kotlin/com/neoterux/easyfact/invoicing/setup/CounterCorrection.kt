@@ -21,15 +21,33 @@ import com.neoterux.easyfact.invoicing.result.Outcome
 
 /** Why a confirmed next sequential was refused. */
 sealed interface CorrectionError {
+
+    /** The number is not above the highest sequential already known for this counter. */
     data object AtOrBelowHighestKnown : CorrectionError
+
+    /** The number is beyond the last sequential an access key can hold. */
     data object OutOfRange : CorrectionError
 }
 
-/** The error-45 correction rule. */
+/**
+ * The SRI error-45 correction rule (SETUP-14, D-23).
+ *
+ * After the SRI says a sequential was already used, the counter changes only through [confirm], with a
+ * number the user typed or explicitly accepted. [prefill] is a screen default and nothing more: no
+ * function here computes a number and applies it, and [confirm] has no default for `confirmedNext`.
+ */
 object CounterCorrection {
 
-    fun prefill(highestKnown: Long): Long = 0L
+    /** The suggestion a screen may show: one past [highestKnown]. It changes nothing by itself. */
+    fun prefill(highestKnown: Long): Long = highestKnown + 1
 
-    fun confirm(highestKnown: Long, confirmedNext: Long): Outcome<Long, CorrectionError> =
-        Outcome.Err(CorrectionError.OutOfRange)
+    /**
+     * Accepts [confirmedNext] only in `highestKnown + 1` to [SequentialRules.MAX_SEQUENTIAL] and returns the
+     * last-used value to store, which is the user's number minus one.
+     */
+    fun confirm(highestKnown: Long, confirmedNext: Long): Outcome<Long, CorrectionError> = when {
+        confirmedNext <= highestKnown -> Outcome.Err(CorrectionError.AtOrBelowHighestKnown)
+        confirmedNext > SequentialRules.MAX_SEQUENTIAL -> Outcome.Err(CorrectionError.OutOfRange)
+        else -> Outcome.Ok(confirmedNext - 1)
+    }
 }
