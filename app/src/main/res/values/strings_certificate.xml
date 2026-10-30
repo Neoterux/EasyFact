@@ -1,0 +1,92 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
+    <!--
+        Certificate screen and import strings (SETUP-05 to SETUP-08, SETUP-10). Spanish (Ecuador), "usted" register.
+        Every failure says what happened and what to do, with no code and no exception text (D-13, D-15).
+        The word "huella" appears only in a sentence that also names the screen lock (plan 04-12 prohibition).
+        SetupStringsTest gates this file.
+    -->
+
+    <!-- Shared screen scaffold and secret fields -->
+    <string name="common_back">Volver</string>
+    <string name="secret_show">Mostrar</string>
+    <string name="secret_hide">Ocultar</string>
+    <string name="secret_show_password_description">Mostrar contraseña</string>
+    <string name="secret_hide_password_description">Ocultar contraseña</string>
+
+    <!-- Setup hub row -->
+    <string name="setup_row_certificate">Certificado</string>
+    <string name="certificate_status_none">Pendiente</string>
+    <string name="certificate_status_ready">Vigente</string>
+    <string name="certificate_status_needs_password">Escriba la contraseña</string>
+    <string name="certificate_status_expired">Vencido</string>
+    <string name="certificate_status_not_yet_valid">Aún no vigente</string>
+
+    <!-- Certificate screen -->
+    <string name="certificate_title">Certificado</string>
+    <string name="certificate_empty_title">Aún no ha cargado su certificado</string>
+    <string name="certificate_empty_body">Necesita el archivo de su firma electrónica (.p12) para firmar facturas. Tenga a mano su contraseña. Toque «Importar certificado».</string>
+    <string name="certificate_import_action">Importar certificado</string>
+    <string name="certificate_expires_on">Vence el %1$s</string>
+    <string name="certificate_expires_today">Vence hoy</string>
+    <plurals name="certificate_days_left">
+        <item quantity="one">Queda %1$d día</item>
+        <item quantity="many">Quedan %1$d días</item>
+        <item quantity="other">Quedan %1$d días</item>
+    </plurals>
+    <string name="certificate_protected_with">Protegido con: %1$s</string>
+    <string name="certificate_mode_device">el bloqueo de pantalla del teléfono</string>
+    <string name="certificate_mode_pin">un PIN de la aplicación</string>
+    <string name="certificate_mode_ask">la contraseña, que se pide cada vez</string>
+    <string name="certificate_notice_saved">Su certificado quedó guardado.</string>
+
+    <!-- Import steps -->
+    <string name="import_cancel">Cancelar importación</string>
+    <string name="import_pick_title">Elija el archivo</string>
+    <string name="import_pick_instruction">Elija el archivo de su certificado. Termina en .p12.</string>
+    <string name="import_pick_action">Elegir archivo</string>
+    <string name="import_password_title">Escriba la contraseña</string>
+    <string name="import_password_instruction">El archivo está protegido con la contraseña que le dio su proveedor.</string>
+    <string name="import_password_label">Contraseña del certificado</string>
+    <string name="import_password_help">La que le dio su proveedor.</string>
+    <string name="import_password_action">Abrir certificado</string>
+    <string name="import_entry_title">Elija su certificado</string>
+    <string name="import_entry_instruction">Este archivo tiene más de un certificado. Toque el suyo.</string>
+    <string name="import_protection_title">Elija cómo proteger su certificado</string>
+    <string name="import_protection_instruction">Su teléfono no tiene bloqueo de pantalla. Elija una de estas dos formas.</string>
+    <string name="import_protection_pin">Crear un PIN para esta app</string>
+    <string name="import_protection_ask">Escribir la contraseña cada vez que firme</string>
+    <string name="import_protection_recommendation">Recomendación: active un bloqueo de pantalla en los ajustes del teléfono. Así podrá usar su huella o su rostro para firmar.</string>
+    <string name="import_protection_action">Usar esta protección</string>
+    <string name="import_pin_title">Cree su PIN</string>
+    <string name="import_pin_instruction">La aplicación le pedirá este PIN cada vez que firme una factura.</string>
+    <string name="import_pin_label">PIN</string>
+    <string name="import_pin_repeat_label">Repita el PIN</string>
+    <string name="import_pin_help">Al menos 6 números.</string>
+    <string name="import_pin_action">Guardar PIN</string>
+    <string name="import_saving">Guardando su certificado…</string>
+
+    <!-- Failures: each is its own string, none shows a code or exception text -->
+    <string name="certificate_error_wrong_password">La contraseña no coincide. Escríbala otra vez, tal como se la dio su proveedor.</string>
+    <string name="certificate_error_unsupported_format">Este teléfono no puede abrir el archivo por su formato. Descargue el certificado otra vez desde su proveedor y elija el formato .p12 estándar.</string>
+    <string name="certificate_error_expired">Este certificado venció el %1$s. No podrá emitir facturas hasta que importe uno vigente.</string>
+    <string name="certificate_error_not_yet_valid">Este certificado empieza a valer el %1$s. Revise la fecha de su teléfono.</string>
+    <string name="certificate_error_ruc_mismatch">Este certificado pertenece a otro RUC. Pida a su proveedor uno que incluya su RUC.</string>
+    <string name="certificate_error_no_usable_key">El archivo no tiene una firma que se pueda usar. Descargue el certificado otra vez o solicite uno nuevo.</string>
+    <string name="certificate_error_too_large">El archivo es demasiado grande para ser un certificado. Elija el archivo .p12 que le dio su proveedor.</string>
+    <string name="certificate_error_unreadable">No se pudo leer el archivo. Elíjalo otra vez.</string>
+    <string name="certificate_error_entry_not_found">El certificado que eligió ya no está en el archivo. Elija el archivo otra vez.</string>
+    <string name="certificate_error_none_stored">No hay un certificado guardado. Importe su certificado primero.</string>
+    <string name="certificate_error_prompt_cancelled">Se canceló la confirmación. Puede intentarlo de nuevo cuando quiera.</string>
+    <string name="certificate_error_prompt_locked_out">Demasiados intentos con el bloqueo de pantalla. Espere un momento e inténtelo de nuevo.</string>
+    <string name="certificate_error_prompt_unavailable">Su teléfono no pudo mostrar la confirmación. Inténtelo de nuevo.</string>
+    <string name="certificate_error_no_lock_screen">Su teléfono no tiene bloqueo de pantalla. Elija un PIN de la aplicación o escriba la contraseña cada vez.</string>
+    <string name="certificate_error_security_changed">La seguridad de su teléfono cambió. Por su seguridad, escriba otra vez la contraseña. Su archivo sigue guardado.</string>
+    <string name="certificate_error_storage">No se pudo guardar el certificado. Inténtelo de nuevo.</string>
+    <string name="certificate_error_pin_too_short">El PIN debe tener al menos 6 números.</string>
+    <string name="certificate_error_pin_mismatch">Los dos PIN no son iguales. Escríbalos otra vez.</string>
+    <string name="certificate_error_pin_wrong">PIN incorrecto. Inténtelo otra vez.</string>
+    <string name="certificate_error_pin_throttled">Demasiados intentos. Espere un momento antes de probar otra vez.</string>
+    <string name="certificate_error_pin_discarded">Se borró el PIN por demasiados intentos. Escriba la contraseña de su certificado para crear uno nuevo.</string>
+    <string name="certificate_error_secret_required">Escriba su PIN o su contraseña para continuar.</string>
+    <string name="certificate_error_mode_unavailable">Esa forma de protección no está disponible en este teléfono. Elija otra.</string>
+</resources>
