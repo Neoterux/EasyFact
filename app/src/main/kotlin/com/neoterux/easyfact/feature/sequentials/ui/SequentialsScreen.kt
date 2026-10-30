@@ -160,7 +160,7 @@ private fun ColumnScope.CounterContent(key: CounterKey, state: SequentialsUiStat
         textStyle = MaterialTheme.typography.bodyLarge,
         modifier = Modifier.fillMaxWidth().testTag(SequentialsTags.FIELD),
     )
-    state.preview?.let { PreviewCard(it) }
+    state.preview?.let { PreviewCard(it, Modifier.testTag(SequentialsTags.PREVIEW)) }
     val snapshot = state.snapshot
     Text(
         text = if (snapshot == null) {
@@ -184,13 +184,15 @@ private fun ColumnScope.CounterContent(key: CounterKey, state: SequentialsUiStat
     }
 }
 
-/** "Su próxima factura será" over the number the next invoice will carry; merged so a screen reader reads one sentence. */
+/**
+ * "Su próxima factura será" over the number the next invoice will carry; merged so a screen reader reads one sentence.
+ * Shared with the counter confirmation screen, which shows the same preview for the number the user typed.
+ */
 @Composable
-private fun PreviewCard(preview: String) {
+internal fun PreviewCard(preview: String, modifier: Modifier = Modifier) {
     Card(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .testTag(SequentialsTags.PREVIEW)
             .semantics(mergeDescendants = true) {},
     ) {
         Column(modifier = Modifier.padding(16.dp)) {

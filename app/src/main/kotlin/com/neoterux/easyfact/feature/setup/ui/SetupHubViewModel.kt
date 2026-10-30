@@ -109,9 +109,15 @@ class SetupHubViewModel internal constructor(
         counterConsistency.report,
     )
 
-    val uiState: StateFlow<SetupHubUiState> = combine(activeEnvironment, issuerReadiness, vaultState, counter) { environment, issuer, stored, activeCounter ->
+    val uiState: StateFlow<SetupHubUiState> = combine(
+        activeEnvironment,
+        issuerReadiness,
+        vaultState,
+        counter,
+        consistency,
+    ) { environment, issuer, stored, activeCounter, report ->
         val certificate = certificateRow(stored, clock)
-        val sequentials = sequentialsRow(activeCounter)
+        val sequentials = sequentialsRow(activeCounter, report)
         SetupHubUiState(
             environment = environment,
             rows = listOf(
@@ -133,6 +139,7 @@ class SetupHubViewModel internal constructor(
                     status = sequentials.status,
                     passed = sequentials.passed,
                     statusArgs = sequentials.statusArgs,
+                    review = sequentials.review,
                 ),
                 SetupRowUi(
                     item = SetupItem.ENVIRONMENT,
@@ -161,21 +168,40 @@ class SetupHubViewModel internal constructor(
     /**
      * The sequentials row's word and verdict. It passes only for a configured counter in healthy state; a counter
      * that is ahead of its ledger without an acknowledgement, behind it, or used up asks to be reviewed instead of
-     * showing a next number the user could not rely on (the confirmation is plan 04-22).
+     * showing a next number the user could not rely on.
+     *
+     * Only a counter behind its ledger (DISCREPANCY) carries a [CounterReview], so tapping the row opens the
+     * confirmation for that counter with the highest number known for it (D-22, D-23). A gap or a used-up counter
+     * keeps opening the sequentials screen, where the number can be set. The row speaks only for the active counter:
+     * another counter's discrepancy never changes it.
+     *
+     * The startup check's [report] is read for the active counter, but only while it still describes what is stored:
+     * the sequentials screen can raise a counter without running the check again, and a finding about an older value
+     * must not keep a corrected counter blocked on the hub. Without a matching finding the live snapshot decides.
      */
-    private fun sequentialsRow(state: ActiveCounterState): SequentialsRow = when (state) {
+    private fun sequentialsRow(state: ActiveCounterState, report: List<CounterStatus>): SequentialsRow = when (state) {
         ActiveCounterState.NoIssuer -> SequentialsRow(R.string.sequentials_status_needs_issuer, passed = false)
         is ActiveCounterState.NotConfigured -> SequentialsRow(R.string.sequentials_status_not_configured, passed = false)
-        is ActiveCounterState.Configured -> when (state.snapshot.health) {
-            CounterHealth.OK -> SequentialsRow(
-                status = R.string.sequentials_status_next,
-                passed = true,
-                statusArgs = listOf(
-                    SequentialRules.preview(state.key.establishment, state.key.emissionPoint, state.snapshot.lastUsed + 1),
-                ),
-            )
-            CounterHealth.GAP, CounterHealth.DISCREPANCY, CounterHealth.EXHAUSTED ->
-                SequentialsRow(R.string.sequentials_status_review, passed = false)
+        is ActiveCounterState.Configured -> {
+            val snapshot = state.snapshot
+            val finding = report.firstOrNull {
+                it.key == state.key && it.lastUsed == snapshot.lastUsed && it.maxIssued == snapshot.maxIssued
+            }
+            when (finding?.health ?: snapshot.health) {
+                CounterHealth.OK -> SequentialsRow(
+                    status = R.string.sequentials_status_next,
+                    passed = true,
+                    statusArgs = listOf(
+                        SequentialRules.preview(state.key.establishment, state.key.emissionPoint, snapshot.lastUsed + 1),
+                    ),
+                )
+                CounterHealth.DISCREPANCY -> SequentialsRow(
+                    status = R.string.sequentials_status_review,
+                    passed = false,
+                    review = CounterReview(state.key, highestKnown = snapshot.maxIssued),
+                )
+                CounterHealth.GAP, CounterHealth.EXHAUSTED -> SequentialsRow(R.string.sequentials_status_review, passed = false)
+            }
         }
     }
 
@@ -183,6 +209,7 @@ class SetupHubViewModel internal constructor(
         @StringRes val status: Int,
         val passed: Boolean,
         val statusArgs: List<String> = emptyList(),
+        val review: CounterReview? = null,
     )
 
     @StringRes

@@ -46,14 +46,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.neoterux.easyfact.R
 import com.neoterux.easyfact.core.ui.EasyFactTheme
 import com.neoterux.easyfact.invoicing.mapping.Environment
+import com.neoterux.easyfact.invoicing.setup.CounterKey
 import com.neoterux.easyfact.shared.environment.EnvironmentLabels
 import com.neoterux.easyfact.shared.environment.TestEnvironmentBand
 
-/** Wires [SetupHubViewModel] to [SetupHubScreen]; [onOpen] is told which row was tapped. */
+/**
+ * Wires [SetupHubViewModel] to [SetupHubScreen]; [onOpen] is told which row was tapped, and [onReview] which counter
+ * to review when the tapped row asks for it.
+ */
 @Composable
-fun SetupHubRoute(onOpen: (SetupItem) -> Unit, viewModel: SetupHubViewModel = hiltViewModel()) {
+fun SetupHubRoute(onOpen: (SetupItem) -> Unit, onReview: (CounterReview) -> Unit, viewModel: SetupHubViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    SetupHubScreen(state = state, onOpen = onOpen)
+    SetupHubScreen(state = state, onOpen = onOpen, onReview = onReview)
 }
 
 /**
@@ -64,7 +68,7 @@ fun SetupHubRoute(onOpen: (SetupItem) -> Unit, viewModel: SetupHubViewModel = hi
  * styles, the title as the headline and the status under it.
  */
 @Composable
-fun SetupHubScreen(state: SetupHubUiState, onOpen: (SetupItem) -> Unit) {
+fun SetupHubScreen(state: SetupHubUiState, onOpen: (SetupItem) -> Unit, onReview: (CounterReview) -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -79,7 +83,7 @@ fun SetupHubScreen(state: SetupHubUiState, onOpen: (SetupItem) -> Unit) {
                 .semantics { heading() },
         )
         for (row in state.rows) {
-            SetupRow(row = row, onClick = { onOpen(row.item) })
+            SetupRow(row = row, onClick = { row.review?.let(onReview) ?: onOpen(row.item) })
             HorizontalDivider()
         }
     }
@@ -128,7 +132,7 @@ private fun SetupHubScreenPreview() {
         Surface {
             Column {
                 TestEnvironmentBand(environment = previewState.environment)
-                SetupHubScreen(state = previewState, onOpen = {})
+                SetupHubScreen(state = previewState, onOpen = {}, onReview = {})
             }
         }
     }
@@ -139,20 +143,20 @@ private fun SetupHubScreenPreview() {
 @Composable
 private fun SetupHubScreenIssuerCompletePreview() {
     val state = previewState.copy(rows = previewRows(R.string.issuer_status_complete, issuerPassed = true))
-    EasyFactTheme { Surface { SetupHubScreen(state = state, onOpen = {}) } }
+    EasyFactTheme { Surface { SetupHubScreen(state = state, onOpen = {}, onReview = {}) } }
 }
 
 @Preview(name = "Setup hub, issuer needs review", showBackground = true)
 @Composable
 private fun SetupHubScreenIssuerReviewPreview() {
     val state = previewState.copy(rows = previewRows(R.string.issuer_status_review, issuerPassed = false))
-    EasyFactTheme { Surface { SetupHubScreen(state = state, onOpen = {}) } }
+    EasyFactTheme { Surface { SetupHubScreen(state = state, onOpen = {}, onReview = {}) } }
 }
 
 @Preview(name = "Setup hub, before the environment is known", showBackground = true)
 @Composable
 private fun SetupHubScreenEmptyPreview() {
-    EasyFactTheme { Surface { SetupHubScreen(state = SetupHubUiState(), onOpen = {}) } }
+    EasyFactTheme { Surface { SetupHubScreen(state = SetupHubUiState(), onOpen = {}, onReview = {}) } }
 }
 
 @Preview(name = "Numeración, light", showBackground = true)
@@ -160,11 +164,16 @@ private fun SetupHubScreenEmptyPreview() {
 @Preview(name = "Numeración, largest font", showBackground = true, fontScale = 2f, heightDp = 900)
 private annotation class SequentialsRowPreviews
 
-private fun sequentialsPreviewState(status: Int, passed: Boolean, args: List<String> = emptyList()) =
+private fun sequentialsPreviewState(
+    status: Int,
+    passed: Boolean,
+    args: List<String> = emptyList(),
+    review: CounterReview? = null,
+) =
     previewState.copy(
         rows = listOf(
             SetupRowUi(SetupItem.ISSUER, R.string.setup_row_issuer, R.string.issuer_status_complete, passed = true),
-            SetupRowUi(SetupItem.SEQUENTIALS, R.string.setup_row_sequentials, status, passed, args),
+            SetupRowUi(SetupItem.SEQUENTIALS, R.string.setup_row_sequentials, status, passed, args, review),
             SetupRowUi(SetupItem.ENVIRONMENT, R.string.setup_row_environment, EnvironmentLabels.name(Environment.TEST), passed = true),
         ),
     )
@@ -173,26 +182,27 @@ private fun sequentialsPreviewState(status: Int, passed: Boolean, args: List<Str
 @Composable
 private fun SetupHubSequentialsNextPreview() {
     val state = sequentialsPreviewState(R.string.sequentials_status_next, passed = true, args = listOf("001-001-000000124"))
-    EasyFactTheme { Surface { SetupHubScreen(state = state, onOpen = {}) } }
+    EasyFactTheme { Surface { SetupHubScreen(state = state, onOpen = {}, onReview = {}) } }
 }
 
 @SequentialsRowPreviews
 @Composable
 private fun SetupHubSequentialsNotConfiguredPreview() {
     val state = sequentialsPreviewState(R.string.sequentials_status_not_configured, passed = false)
-    EasyFactTheme { Surface { SetupHubScreen(state = state, onOpen = {}) } }
+    EasyFactTheme { Surface { SetupHubScreen(state = state, onOpen = {}, onReview = {}) } }
 }
 
 @SequentialsRowPreviews
 @Composable
 private fun SetupHubSequentialsReviewPreview() {
-    val state = sequentialsPreviewState(R.string.sequentials_status_review, passed = false)
-    EasyFactTheme { Surface { SetupHubScreen(state = state, onOpen = {}) } }
+    val review = CounterReview(CounterKey(Environment.TEST, CounterKey.FACTURA, "001", "002"), highestKnown = 10)
+    val state = sequentialsPreviewState(R.string.sequentials_status_review, passed = false, review = review)
+    EasyFactTheme { Surface { SetupHubScreen(state = state, onOpen = {}, onReview = {}) } }
 }
 
 @SequentialsRowPreviews
 @Composable
 private fun SetupHubSequentialsNeedsIssuerPreview() {
     val state = sequentialsPreviewState(R.string.sequentials_status_needs_issuer, passed = false)
-    EasyFactTheme { Surface { SetupHubScreen(state = state, onOpen = {}) } }
+    EasyFactTheme { Surface { SetupHubScreen(state = state, onOpen = {}, onReview = {}) } }
 }

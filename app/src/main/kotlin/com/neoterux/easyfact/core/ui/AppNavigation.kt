@@ -42,6 +42,7 @@ import com.neoterux.easyfact.data.repository.EnvironmentRepository
 import com.neoterux.easyfact.feature.certificate.ui.CertificateRoute
 import com.neoterux.easyfact.feature.issuer.ui.IssuerFormRoute
 import com.neoterux.easyfact.feature.sequentials.domain.CorrectionMode
+import com.neoterux.easyfact.feature.sequentials.ui.CounterConfirmationRoute
 import com.neoterux.easyfact.feature.sequentials.ui.SequentialsRoute
 import com.neoterux.easyfact.feature.setup.ui.SetupHubRoute
 import com.neoterux.easyfact.feature.setup.ui.SetupItem
@@ -161,6 +162,10 @@ fun AppNavigation(viewModel: AppShellViewModel = hiltViewModel()) {
                                             else -> Unit
                                         }
                                     },
+                                    // Only a counter in discrepancy carries a review; every other row opens its own screen.
+                                    onReview = { review ->
+                                        backStack.add(CounterConfirmationKey.of(review.key, CorrectionMode.DISCREPANCY, review.highestKnown))
+                                    },
                                 )
                             }
                             entry<IssuerFormKey> { IssuerFormRoute(onDone = { backStack.removeLastOrNull() }) }
@@ -170,6 +175,9 @@ fun AppNavigation(viewModel: AppShellViewModel = hiltViewModel()) {
                                     onBack = { backStack.removeLastOrNull() },
                                     onOpenIssuer = { backStack.add(IssuerFormKey) },
                                 )
+                            }
+                            entry<CounterConfirmationKey> { target ->
+                                CounterConfirmationRoute(target = target, onBack = { backStack.removeLastOrNull() })
                             }
                         },
                     )
