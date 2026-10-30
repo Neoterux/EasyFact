@@ -1,0 +1,109 @@
+/*
+ * Copyright (C) 2026 the EasyFact contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package com.neoterux.easyfact.core.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.NavDisplay
+import com.neoterux.easyfact.data.repository.EnvironmentRepository
+import com.neoterux.easyfact.feature.setup.ui.SetupHubRoute
+import com.neoterux.easyfact.invoicing.mapping.Environment
+import com.neoterux.easyfact.shared.environment.EnvironmentLabels
+import com.neoterux.easyfact.shared.environment.TestEnvironmentBand
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.serialization.Serializable
+
+/** The setup hub, the first destination. */
+@Serializable
+data object SetupHubKey : NavKey
+
+/** Holds the active environment for the app shell, which draws the test band above every destination. */
+@HiltViewModel
+class AppShellViewModel @Inject constructor(
+    environmentRepository: EnvironmentRepository,
+) : ViewModel() {
+
+    /** The active environment, `null` until the repository has answered. */
+    val activeEnvironment: StateFlow<Environment?> = environmentRepository.activeEnvironment
+        .map<Environment, Environment?> { it }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+}
+
+/**
+ * The navigation shell. The test-environment band is drawn here, once, above the navigation display, so every
+ * destination of this and later phases shows it while the environment is the test one (D-26).
+ *
+ * No destination is drawn until the environment is known, so a screen can never appear without the band that
+ * belongs above it.
+ */
+@Composable
+fun AppNavigation(viewModel: AppShellViewModel = hiltViewModel()) {
+    val environment by viewModel.activeEnvironment.collectAsStateWithLifecycle()
+    val backStack = rememberNavBackStack(SetupHubKey)
+    val bandShown = environment?.let { EnvironmentLabels.band(it) } != null
+
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            TestEnvironmentBand(environment)
+            if (environment != null) {
+                // The band pads for the status bar itself; the destinations below must not pad for it again.
+                val contentModifier = if (bandShown) {
+                    Modifier.consumeWindowInsets(WindowInsets.statusBars)
+                } else {
+                    Modifier
+                }
+                Box(modifier = contentModifier.weight(1f)) {
+                    NavDisplay(
+                        backStack = backStack,
+                        onBack = { if (backStack.size > 1) backStack.removeLastOrNull() },
+                        entryDecorators = listOf(
+                            rememberSaveableStateHolderNavEntryDecorator(),
+                            rememberViewModelStoreNavEntryDecorator(),
+                        ),
+                        entryProvider = entryProvider {
+                            entry<SetupHubKey> { SetupHubRoute() }
+                        },
+                    )
+                }
+            }
+        }
+    }
+}

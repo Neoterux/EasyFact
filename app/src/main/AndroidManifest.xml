@@ -18,6 +18,15 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.EasyFact">
 
+        <activity
+            android:name=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
         <!-- Single-process app: Room's multi-instance invalidation service is never used. -->
         <service android:name="androidx.room3.MultiInstanceInvalidationService" tools:node="remove" />
 

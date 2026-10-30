@@ -1,0 +1,84 @@
+/*
+ * Copyright (C) 2026 the EasyFact contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package com.neoterux.easyfact.feature.setup.ui
+
+import androidx.annotation.StringRes
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.neoterux.easyfact.R
+import com.neoterux.easyfact.data.repository.EnvironmentRepository
+import com.neoterux.easyfact.invoicing.mapping.Environment
+import com.neoterux.easyfact.shared.environment.EnvironmentLabels
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+
+/** The rows of the setup hub (D-01). Later plans add the issuer, certificate and sequential rows. */
+enum class SetupItem { ISSUER, CERTIFICATE, SEQUENTIALS, ENVIRONMENT }
+
+/**
+ * One row of the setup hub: what it is, its title, its status text and whether it passes.
+ * [passed] is `null` while the row has nothing to judge.
+ */
+data class SetupRowUi(
+    val item: SetupItem,
+    @StringRes val title: Int,
+    @StringRes val status: Int,
+    val passed: Boolean?,
+)
+
+/** The setup hub's state. [environment] is `null` until the repository has answered. */
+data class SetupHubUiState(
+    val environment: Environment? = null,
+    val rows: List<SetupRowUi> = emptyList(),
+)
+
+/**
+ * State holder of the setup hub. The environment row follows the repository's flow, so a change emitted
+ * there reaches the screen without recreating it.
+ *
+ * The primary constructor takes the flow itself so a test can drive it; Hilt uses the secondary one.
+ */
+@HiltViewModel
+class SetupHubViewModel internal constructor(
+    activeEnvironment: Flow<Environment>,
+) : ViewModel() {
+
+    @Inject
+    constructor(environmentRepository: EnvironmentRepository) : this(environmentRepository.activeEnvironment)
+
+    val uiState: StateFlow<SetupHubUiState> = activeEnvironment
+        .map { environment ->
+            SetupHubUiState(
+                environment = environment,
+                rows = listOf(
+                    SetupRowUi(
+                        item = SetupItem.ENVIRONMENT,
+                        title = R.string.setup_row_environment,
+                        status = EnvironmentLabels.name(environment),
+                        passed = true,
+                    ),
+                ),
+            )
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SetupHubUiState())
+}

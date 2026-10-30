@@ -1,0 +1,16 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
+    <!--
+        Setup feature strings (SETUP-11, SETUP-12). Spanish (Ecuador), "usted" register. strings.xml is reserved
+        for the error catalogue and is deliberately not touched; SetupStringsTest gates every strings_*.xml.
+    -->
+
+    <!-- Test-environment marker (D-26): shown on every screen while the active environment is the test one. -->
+    <string name="test_environment_band">MODO PRUEBAS — sin validez tributaria</string>
+    <string name="environment_test">Pruebas</string>
+    <string name="environment_production">Producción</string>
+    <string name="environment_test_legal_note">Los comprobantes emitidos en el ambiente de pruebas no tienen validez tributaria.</string>
+
+    <!-- Setup hub -->
+    <string name="setup_hub_title">Configuración</string>
+    <string name="setup_row_environment">Ambiente</string>
+</resources>
