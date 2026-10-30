@@ -181,6 +181,14 @@ class CertificateViewModel @Inject constructor(
         }
     }
 
+    fun onEntryChosen(id: Int) {}
+
+    fun onProtectionChosen(mode: ProtectionMode) {}
+
+    fun onPinSubmitted(first: CharArray, second: CharArray) {}
+
+    fun stepBack() {}
+
     private suspend fun commit(mode: ProtectionMode) {
         val bytes = pendingBytes
         val password = pendingPassword
