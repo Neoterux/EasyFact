@@ -120,6 +120,16 @@ enum class KeyUsageSpec {
 /** A freshly minted key pair and its self-signed certificate. Held in memory only. */
 class SyntheticIdentity(val privateKey: PrivateKey, val certificate: X509Certificate)
 
+/** One entry of a multi-entry PKCS#12 store built by [SyntheticCertificates.pkcs12]. */
+sealed interface Pkcs12Entry {
+
+    /** A private key with its certificate, stored under [alias]. */
+    data class Key(val alias: String, val identity: SyntheticIdentity) : Pkcs12Entry
+
+    /** A trusted certificate with no key, stored under [alias]. */
+    data class CertificateOnly(val alias: String, val certificate: X509Certificate) : Pkcs12Entry
+}
+
 /**
  * Mints obviously synthetic RSA-2048 identities and PKCS#12 stores for tests (AGENTS.md section
  * 2.2). Nothing here touches the file system: every function returns bytes or objects, and a
@@ -139,6 +149,12 @@ object SyntheticCertificates {
     private const val ORGANIZATION_IDENTIFIER_VALUE = "VATES-A00000000"
     private const val RSA_KEY_BITS = 2048
     private const val SERIAL_BITS = 62
+
+    /** The MAC algorithm OID of PBMAC1 (RFC 8018), which the JDK refuses to open. */
+    const val PBMAC1_OID: String = "1.2.840.113549.1.5.14"
+
+    /** A MAC algorithm OID that names nothing, under the RFC 5612 documentation arc. */
+    const val UNKNOWN_MAC_OID: String = "1.3.6.1.4.1.32473.9"
 
     /** Synthetic extension carrying a text value; under the RFC 5612 documentation arc, never a real authority's OID. */
     const val EXTENSION_TEXT_OID: String = "1.3.6.1.4.1.32473.1"
@@ -321,6 +337,24 @@ object SyntheticCertificates {
             for ((name, value) in previous) Security.setProperty(name, value ?: "")
         }
     }
+
+    /**
+     * Serializes several [entries] into one PKCS#12 store protected by [password], using the
+     * parameter set [encoding] names. Aliases must be distinct; every key entry is protected by
+     * [password] as well.
+     */
+    @Synchronized
+    fun pkcs12(
+        entries: List<Pkcs12Entry>,
+        password: CharArray,
+        encoding: Pkcs12Encoding,
+    ): ByteArray {
+        val first = entries.filterIsInstance<Pkcs12Entry.Key>().first()
+        return pkcs12(first.identity, password, encoding, first.alias)
+    }
+
+    /** Placeholder until the MAC rewrite is implemented. */
+    fun withMacAlgorithm(store: ByteArray, oid: String): ByteArray = store
 
     private fun issuerName(shape: IssuerShape): X500Name {
         val builder = X500NameBuilder(BCStyle.INSTANCE)

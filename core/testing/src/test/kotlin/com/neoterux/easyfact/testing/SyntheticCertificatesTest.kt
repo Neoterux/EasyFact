@@ -28,11 +28,14 @@ import java.io.IOException
 import java.security.KeyStore
 import java.security.PrivateKey
 import java.security.UnrecoverableKeyException
+import java.security.cert.CertificateExpiredException
+import java.security.cert.CertificateNotYetValidException
 import java.security.cert.X509Certificate
 import java.security.interfaces.RSAPrivateKey
 import java.security.interfaces.RSAPublicKey
 import java.time.Instant
 import java.time.temporal.ChronoUnit
+import org.bouncycastle.asn1.pkcs.Pfx
 import org.junit.Test
 
 class SyntheticCertificatesTest {
@@ -178,5 +181,144 @@ class SyntheticCertificatesTest {
         assertEquals("EC", identity.privateKey.algorithm)
         identity.certificate.checkValidity(java.util.Date.from(now))
         identity.certificate.verify(identity.certificate.publicKey)
+    }
+
+    private fun signing(
+        placement: RucPlacement = RucPlacement.NONE,
+        keyUsage: KeyUsageSpec = KeyUsageSpec.ABSENT,
+        notBefore: Instant = this.notBefore,
+        notAfter: Instant = this.notAfter,
+    ): SyntheticIdentity = SyntheticCertificates.signingIdentity(
+        holderName = "Test Holder",
+        ruc = if (placement == RucPlacement.NONE) null else SyntheticIdNumbers.privateRuc(1),
+        placement = placement,
+        notBefore = notBefore,
+        notAfter = notAfter,
+        keyUsage = keyUsage,
+    )
+
+    private fun load(bytes: ByteArray): KeyStore =
+        KeyStore.getInstance("PKCS12").apply { load(ByteArrayInputStream(bytes), password) }
+
+    @Test
+    fun aMultiEntryStore_loadsWithEveryAliasAndOnlyTheKeyEntriesAreKeyEntries() {
+        val first = signing()
+        val second = signing()
+        val third = signing().certificate
+        for (encoding in Pkcs12Encoding.values()) {
+            val bytes = SyntheticCertificates.pkcs12(
+                listOf(Pkcs12Entry.Key("a", first), Pkcs12Entry.Key("b", second), Pkcs12Entry.CertificateOnly("c", third)),
+                password,
+                encoding,
+            )
+            val store = load(bytes)
+            assertEquals(encoding.name, setOf("a", "b", "c"), store.aliases().toList().toSet())
+            assertTrue(encoding.name, store.isKeyEntry("a"))
+            assertTrue(encoding.name, store.isKeyEntry("b"))
+            assertFalse(encoding.name, store.isKeyEntry("c"))
+            assertEquals(encoding.name, first.certificate, store.getCertificate("a"))
+            assertEquals(encoding.name, second.certificate, store.getCertificate("b"))
+            assertEquals(encoding.name, third, store.getCertificate("c"))
+            assertNotNull(encoding.name, store.getKey("a", password))
+            assertNotNull(encoding.name, store.getKey("b", password))
+        }
+    }
+
+    @Test
+    fun identitiesMintedBySigningIdentity_getDistinctSerialNumbers() {
+        assertTrue(signing().certificate.serialNumber != signing().certificate.serialNumber)
+    }
+
+    @Test
+    fun aMultiEntryStore_restoresTheJvmWidePkcs12SecurityProperties() {
+        val names = listOf(
+            "keystore.pkcs12.keyProtectionAlgorithm",
+            "keystore.pkcs12.certProtectionAlgorithm",
+            "keystore.pkcs12.macAlgorithm",
+        )
+        val before = names.map { java.security.Security.getProperty(it) }
+        for (encoding in Pkcs12Encoding.values()) {
+            SyntheticCertificates.pkcs12(listOf(Pkcs12Entry.Key("a", signing())), password, encoding)
+        }
+        assertEquals(before, names.map { java.security.Security.getProperty(it) })
+    }
+
+    @Test
+    fun aValidityWindowInThePast_isExpiredAndOneInTheFutureIsNotYetValid() {
+        val past = signing(notBefore = now.minus(30, ChronoUnit.DAYS), notAfter = now.minus(1, ChronoUnit.DAYS)).certificate
+        assertThrows(CertificateExpiredException::class.java) { past.checkValidity(java.util.Date.from(now)) }
+        val future = signing(notBefore = now.plus(1, ChronoUnit.DAYS), notAfter = now.plus(30, ChronoUnit.DAYS)).certificate
+        assertThrows(CertificateNotYetValidException::class.java) { future.checkValidity(java.util.Date.from(now)) }
+    }
+
+    @Test
+    fun keyUsageAbsent_hasNoKeyUsageExtension() {
+        assertEquals(null, signing(keyUsage = KeyUsageSpec.ABSENT).certificate.keyUsage)
+    }
+
+    @Test
+    fun keyUsageDigitalSignature_setsOnlyTheDigitalSignatureBit() {
+        val usage = signing(keyUsage = KeyUsageSpec.DIGITAL_SIGNATURE).certificate.keyUsage
+        assertNotNull(usage)
+        assertTrue(usage[0])
+        assertFalse(usage[1])
+        assertFalse(usage[2])
+    }
+
+    @Test
+    fun keyUsageNonRepudiation_setsOnlyTheNonRepudiationBit() {
+        val usage = signing(keyUsage = KeyUsageSpec.NON_REPUDIATION).certificate.keyUsage
+        assertNotNull(usage)
+        assertFalse(usage[0])
+        assertTrue(usage[1])
+        assertFalse(usage[2])
+    }
+
+    @Test
+    fun keyUsageKeyEnciphermentOnly_cannotSign() {
+        val usage = signing(keyUsage = KeyUsageSpec.KEY_ENCIPHERMENT_ONLY).certificate.keyUsage
+        assertNotNull(usage)
+        assertFalse(usage[0])
+        assertFalse(usage[1])
+        assertTrue(usage[2])
+    }
+
+    @Test
+    fun aNumberIsRequiredForEveryPlacementButNone() {
+        for (placement in RucPlacement.values()) {
+            if (placement == RucPlacement.NONE) continue
+            assertThrows(IllegalArgumentException::class.java) {
+                SyntheticCertificates.signingIdentity("Test Holder", null, placement, notBefore, notAfter)
+            }
+        }
+    }
+
+    private fun macAlgorithmOid(store: ByteArray): String =
+        Pfx.getInstance(store).macData.mac.algorithmId.algorithm.id
+
+    @Test
+    fun anUnmodifiedStore_carriesAnOrdinaryMacAndLoads() {
+        for (encoding in Pkcs12Encoding.values()) {
+            val bytes = SyntheticCertificates.pkcs12(signing(), password, encoding)
+            assertTrue(encoding.name, macAlgorithmOid(bytes) != SyntheticCertificates.PBMAC1_OID)
+            load(bytes)
+        }
+    }
+
+    @Test
+    fun withMacAlgorithm_replacesOnlyTheMacOidAndTheJdkRefusesTheResult() {
+        for (encoding in Pkcs12Encoding.values()) {
+            val original = SyntheticCertificates.pkcs12(signing(), password, encoding)
+            for (oid in listOf(SyntheticCertificates.PBMAC1_OID, SyntheticCertificates.UNKNOWN_MAC_OID)) {
+                val rewritten = SyntheticCertificates.withMacAlgorithm(original, oid)
+                assertEquals("${encoding.name} $oid", oid, macAlgorithmOid(rewritten))
+                val before = Pfx.getInstance(original).macData
+                val after = Pfx.getInstance(rewritten).macData
+                assertArrayEquals("${encoding.name} $oid", before.salt, after.salt)
+                assertEquals("${encoding.name} $oid", before.iterationCount, after.iterationCount)
+                assertArrayEquals("${encoding.name} $oid", before.mac.digest, after.mac.digest)
+                assertThrows("${encoding.name} $oid", IOException::class.java) { load(rewritten) }
+            }
+        }
     }
 }
