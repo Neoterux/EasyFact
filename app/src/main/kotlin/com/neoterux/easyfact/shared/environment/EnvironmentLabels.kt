@@ -73,4 +73,11 @@ object EnvironmentLabels {
         Environment.TEST -> R.string.environment_test_legal_note
         Environment.PRODUCTION -> null
     }
+
+    /** The summary sentence that says invoices can be issued in [environment]; only the test one says "de prueba". */
+    @StringRes
+    fun canIssueSentence(environment: Environment): Int = when (environment) {
+        Environment.TEST -> R.string.readiness_summary_can_issue_test
+        Environment.PRODUCTION -> R.string.readiness_summary_can_issue_production
+    }
 }

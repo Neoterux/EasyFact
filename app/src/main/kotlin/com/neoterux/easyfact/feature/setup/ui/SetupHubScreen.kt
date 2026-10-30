@@ -17,35 +17,63 @@
 
 package com.neoterux.easyfact.feature.setup.ui
 
+import android.content.res.Configuration
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.neoterux.easyfact.R
+import com.neoterux.easyfact.core.ui.EasyFactTheme
+import com.neoterux.easyfact.core.ui.StatusLabel
+import com.neoterux.easyfact.feature.certificate.ui.formatCertificateDate
+import com.neoterux.easyfact.feature.sequentials.domain.ActiveCounterState
+import com.neoterux.easyfact.feature.sequentials.domain.CounterSnapshot
 import com.neoterux.easyfact.feature.setup.domain.CounterReview
+import com.neoterux.easyfact.feature.setup.domain.ReadinessSnapshot
+import com.neoterux.easyfact.invoicing.mapping.Environment
+import com.neoterux.easyfact.invoicing.setup.CertificateReadiness
+import com.neoterux.easyfact.invoicing.setup.ClockReadiness
+import com.neoterux.easyfact.invoicing.setup.CounterHealth
+import com.neoterux.easyfact.invoicing.setup.CounterKey
+import com.neoterux.easyfact.invoicing.setup.CounterReadiness
+import com.neoterux.easyfact.invoicing.setup.IssuerReadiness
+import com.neoterux.easyfact.invoicing.setup.ItemState
+import com.neoterux.easyfact.invoicing.setup.ReadinessEvaluator
+import com.neoterux.easyfact.invoicing.setup.ReadinessInputs
+import com.neoterux.easyfact.invoicing.setup.SelfDeclaredItem
+import com.neoterux.easyfact.shared.environment.EnvironmentLabels
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 
 /**
- * Wires [SetupHubViewModel] to [SetupHubScreen]; [onOpen] is told which row was tapped, and [onReview] which counter
- * to review when the tapped row asks for it.
+ * Wires [SetupHubViewModel] to [SetupHubScreen]; [onOpen] is told which screen a tapped row opens, and [onReview]
+ * which counter to review when the tapped row asks for it.
  */
 @Composable
 fun SetupHubRoute(onOpen: (SetupItem) -> Unit, onReview: (CounterReview) -> Unit, viewModel: SetupHubViewModel = hiltViewModel()) {
@@ -54,11 +82,12 @@ fun SetupHubRoute(onOpen: (SetupItem) -> Unit, onReview: (CounterReview) -> Unit
 }
 
 /**
- * The setup hub: a title and one Material 3 [ListItem] per setup item, in one scrolling column.
+ * The setup hub, which is the readiness check (D-01, 04-UI-SPEC S1): the title, a summary card that answers "can I
+ * issue invoices, and if not, what is missing?", and one Material 3 [ListItem] per readiness row.
  *
- * The column is the screen's only scroll container (LD-7): rows grow with the font scale and the whole hub scrolls
- * together at the largest size, where a fixed column would run off the screen. Rows keep the stock [ListItem]
- * styles, the title as the headline and the status under it.
+ * Everything is one column and that column is the screen's only scroll container (LD-7): rows grow with the font
+ * scale and the whole hub scrolls together at the largest size. Rows keep the stock [ListItem] styles: the title as
+ * the headline, the status word with its glyph and then the detail line under it.
  */
 @Composable
 fun SetupHubScreen(state: SetupHubUiState, onOpen: (SetupItem) -> Unit, onReview: (CounterReview) -> Unit) {
@@ -75,23 +104,199 @@ fun SetupHubScreen(state: SetupHubUiState, onOpen: (SetupItem) -> Unit, onReview
                 .padding(horizontal = 16.dp, vertical = 16.dp)
                 .semantics { heading() },
         )
+        val environment = state.environment ?: return@Column
+        SummaryCard(state = state, environment = environment)
         for (row in state.rows) {
-            SetupRow(row = row, onClick = { row.review?.let(onReview) ?: row.destination?.let(onOpen) })
+            val destination = row.destination
+            val onClick = when {
+                row.review != null -> ({ onReview(row.review) })
+                destination != null -> ({ onOpen(destination) })
+                else -> null
+            }
+            SetupRow(row = row, onClick = onClick)
             HorizontalDivider()
         }
     }
 }
 
+/** The visual anchor of the hub: the verdict as a status and one sentence, and what is missing when it fails. */
 @Composable
-private fun SetupRow(row: SetupRowUi, onClick: () -> Unit) {
+private fun SummaryCard(state: SetupHubUiState, environment: Environment) {
+    Card(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (state.canIssue) {
+                StatusLabel(ItemState.PASS, stringResource(EnvironmentLabels.canIssueSentence(environment)))
+            } else {
+                StatusLabel(ItemState.FAIL, stringResource(R.string.readiness_summary_cannot_issue))
+                if (state.missing.isNotEmpty()) {
+                    val titles = state.missing.map { stringResource(it) }.joinToString(", ")
+                    Text(text = stringResource(R.string.readiness_summary_missing, titles), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * One readiness row. With a destination ([onClick] set) it is a button; without one (the phone's clock) it only
+ * informs, so it neither looks nor announces as clickable. Either way it reads as one node: title, status, detail.
+ */
+@Composable
+private fun SetupRow(row: SetupRowUi, onClick: (() -> Unit)?) {
+    val modifier = if (onClick != null) {
+        Modifier.clickable(role = Role.Button, onClick = onClick)
+    } else {
+        Modifier.semantics(mergeDescendants = true) {}
+    }
     ListItem(
         headlineContent = { Text(text = stringResource(row.title)) },
         supportingContent = {
-            Text(
-                text = stringResource(row.status),
-                style = MaterialTheme.typography.labelLarge,
-            )
+            Column {
+                StatusLabel(row.state, stringResource(row.status))
+                row.detail?.let { Text(text = it.resolve()) }
+            }
         },
-        modifier = Modifier.clickable(role = Role.Button, onClick = onClick),
+        modifier = modifier,
     )
 }
+
+@Composable
+private fun RowDetail.resolve(): String = when (this) {
+    is RowDetail.Text -> stringResource(res, *args.toTypedArray())
+    is RowDetail.Dated -> stringResource(res, formatCertificateDate(date))
+    is RowDetail.Count -> pluralStringResource(res, count, count)
+}
+
+// --- Previews: synthetic facts only, built through the real evaluator and the real row mapping ----------------
+
+private val previewNow: Instant = Instant.parse("2026-06-01T12:00:00Z")
+private val previewKey = CounterKey(Environment.TEST, CounterKey.FACTURA, "001", "001")
+
+private fun counterState(health: CounterHealth, lastUsed: Long = 123, maxIssued: Long = 123) =
+    ActiveCounterState.Configured(previewKey, CounterSnapshot(lastUsed, maxIssued, hasLedgerRows = maxIssued > 0, health = health))
+
+/** A hub state with every fact in order unless a preview names one that is not. */
+private fun previewState(
+    issuer: IssuerReadiness = IssuerReadiness.Valid,
+    certificate: CertificateReadiness = CertificateReadiness.Present(
+        notBefore = previewNow.minusSeconds(86_400L * 30),
+        notAfter = previewNow.plusSeconds(86_400L * 200),
+        rucMatches = true,
+    ),
+    counter: ActiveCounterState = counterState(CounterHealth.OK),
+    clockReading: ClockReadiness = ClockReadiness.Measured(previewNow, previewNow),
+    ticked: Set<SelfDeclaredItem> = emptySet(),
+    clockChecking: Boolean = false,
+): SetupHubUiState {
+    val health = (counter as? ActiveCounterState.Configured)?.snapshot?.health
+    val counterReadiness = when (counter) {
+        ActiveCounterState.NoIssuer -> CounterReadiness.IssuerRequired
+        is ActiveCounterState.NotConfigured -> CounterReadiness.NotConfigured
+        is ActiveCounterState.Configured -> CounterReadiness.Configured(counter.snapshot.health)
+    }
+    val report = ReadinessEvaluator.evaluate(
+        ReadinessInputs(issuer, certificate, counterReadiness, Environment.TEST, clockReading, ticked),
+        Clock.fixed(previewNow, ZoneOffset.UTC),
+    )
+    val configured = counter as? ActiveCounterState.Configured
+    val snapshot = ReadinessSnapshot(
+        report = report,
+        environment = Environment.TEST,
+        certificateNotAfter = (certificate as? CertificateReadiness.Present)?.notAfter,
+        nextSequential = if (health == CounterHealth.OK) "001-001-000000124" else null,
+        counterReview = configured?.takeIf { health == CounterHealth.DISCREPANCY }
+            ?.let { CounterReview(previewKey, it.snapshot.maxIssued) },
+    )
+    return HubRows.build(snapshot, clockChecking)
+}
+
+@Preview(name = "light", showBackground = true, heightDp = 1100)
+@Preview(name = "dark", showBackground = true, heightDp = 1100, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "largest font", showBackground = true, heightDp = 2000, fontScale = 2f)
+private annotation class HubPreviews
+
+@Composable
+private fun HubPreviewHost(state: SetupHubUiState) {
+    EasyFactTheme { Surface { SetupHubScreen(state = state, onOpen = {}, onReview = {}) } }
+}
+
+/** 1. Fresh install: nothing is done, every required row is failing and the clock was not checked. */
+@HubPreviews
+@Composable
+private fun SetupHubFreshInstallPreview() = HubPreviewHost(
+    previewState(
+        issuer = IssuerReadiness.NotConfigured,
+        certificate = CertificateReadiness.Absent,
+        counter = ActiveCounterState.NoIssuer,
+        clockReading = ClockReadiness.NotChecked,
+    ),
+)
+
+/** 2. Partial: the issuer is complete, the certificate and the numbering are not. */
+@HubPreviews
+@Composable
+private fun SetupHubIssuerDonePreview() = HubPreviewHost(
+    previewState(
+        certificate = CertificateReadiness.Absent,
+        counter = ActiveCounterState.NotConfigured(previewKey),
+        clockReading = ClockReadiness.NotChecked,
+    ),
+)
+
+/** 3. Everything in order: the summary says invoices can be issued. */
+@HubPreviews
+@Composable
+private fun SetupHubAllPassingPreview() = HubPreviewHost(previewState())
+
+/** 4. The counter is behind its ledger: the numbering row asks for a review. */
+@HubPreviews
+@Composable
+private fun SetupHubNumberingDiscrepancyPreview() =
+    HubPreviewHost(previewState(counter = counterState(CounterHealth.DISCREPANCY, lastUsed = 5, maxIssued = 10)))
+
+/** 5. The phone's security changed: the certificate needs its password again. */
+@HubPreviews
+@Composable
+private fun SetupHubCertificateNeedsPasswordPreview() =
+    HubPreviewHost(previewState(certificate = CertificateReadiness.NeedsPasswordReentry))
+
+/** 6. The phone's clock differs from the SRI's by more than two minutes: a warning, issuing stays possible. */
+@HubPreviews
+@Composable
+private fun SetupHubClockWarningPreview() =
+    HubPreviewHost(previewState(clockReading = ClockReadiness.Measured(previewNow, previewNow.plusSeconds(400))))
+
+/** 7. The clock could not be checked (offline): a warning word, never a block. */
+@HubPreviews
+@Composable
+private fun SetupHubClockNotCheckedPreview() = HubPreviewHost(previewState(clockReading = ClockReadiness.NotChecked))
+
+/** The clock probe is running: the row says so until it answers. */
+@HubPreviews
+@Composable
+private fun SetupHubClockCheckingPreview() =
+    HubPreviewHost(previewState(clockReading = ClockReadiness.NotChecked, clockChecking = true))
+
+/** The certificate is in its last weeks: a warning on its row, issuing stays possible. */
+@HubPreviews
+@Composable
+private fun SetupHubCertificateExpiringPreview() = HubPreviewHost(
+    previewState(
+        certificate = CertificateReadiness.Present(
+            notBefore = previewNow.minusSeconds(86_400L * 300),
+            notAfter = previewNow.plusSeconds(86_400L * 40),
+            rucMatches = true,
+        ),
+    ),
+)
+
+/** The numbering has a gap: a warning on its row, issuing stays possible. */
+@HubPreviews
+@Composable
+private fun SetupHubNumberingGapPreview() =
+    HubPreviewHost(previewState(counter = counterState(CounterHealth.GAP, lastUsed = 8, maxIssued = 5)))
+
+/** 9. Before the repository has answered which environment is active: only the title. */
+@Preview(name = "before the environment is known", showBackground = true)
+@Composable
+private fun SetupHubBeforeEnvironmentPreview() = HubPreviewHost(SetupHubUiState())
