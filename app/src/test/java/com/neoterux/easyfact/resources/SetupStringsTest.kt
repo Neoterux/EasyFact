@@ -145,6 +145,49 @@ class SetupStringsTest {
         assertEquals(emptyList<String>(), problems(files))
     }
 
+    // --- Plurals -------------------------------------------------------------------------------------
+
+    private fun plural(name: String, vararg items: Pair<String, String>): String =
+        "<plurals name=\"$name\">" + items.joinToString("") { (quantity, text) -> "<item quantity=\"$quantity\">$text</item>" } + "</plurals>"
+
+    private val completeDays = plural("days", "one" to "1 dia", "many" to "n dias", "other" to "n dias")
+
+    @Test
+    fun aBlankPluralItemIsReportedWithItsFileNameAndQuantity() {
+        val body = plural("days", "one" to "1 dia", "many" to "   ", "other" to "n dias")
+
+        assertEquals(listOf("BLANK strings_a.xml:days/many"), problems(mapOf("strings_a.xml" to xml(es, body))))
+    }
+
+    @Test
+    fun aPluralNameDefinedTwiceIsReported() {
+        val files = mapOf(
+            "strings_a.xml" to xml(es, completeDays),
+            "strings_b.xml" to xml(es, completeDays),
+        )
+
+        assertEquals(listOf("DUPLICATE plurals days"), problems(files))
+    }
+
+    @Test
+    fun aPluralMissingASpanishQuantityIsReported() {
+        val body = plural("days", "one" to "1 dia", "other" to "n dias")
+
+        assertEquals(listOf("MISSING QUANTITY strings_a.xml:days/many"), problems(mapOf("strings_a.xml" to xml(es, body))))
+    }
+
+    @Test
+    fun aStringAndAPluralMayShareAName() {
+        val files = mapOf("strings_a.xml" to xml(es, """<string name="days">x</string>""" + completeDays))
+
+        assertEquals(emptyList<String>(), problems(files))
+    }
+
+    @Test
+    fun aCompletePluralPasses() {
+        assertEquals(emptyList<String>(), problems(mapOf("strings_a.xml" to xml(es, completeDays))))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun aDocumentTypeDeclarationIsRefused() {
         problems(mapOf("strings_a.xml" to """<!DOCTYPE resources [<!ENTITY e "x">]><resources/>""".toByteArray()))
