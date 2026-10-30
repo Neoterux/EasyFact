@@ -148,13 +148,31 @@ class CertificateVault @Inject constructor(
      */
     suspend fun sweepOrphans() = mutex.withLock { sweepLocked() }
 
-    /** Stub for the RED commit of plan 04-20. */
-    suspend fun refreshKeyHealth() = Unit
+    /**
+     * Looks for a stored key that can no longer release the password, without showing the device prompt, and marks
+     * the row as needing the password again when it finds one (D-12, SETUP-08). Call it before a signing attempt, so
+     * the readiness list shows the problem instead of the signing step failing.
+     *
+     * Two things count as a key that is gone: an auth-bound key the platform reports as permanently invalidated
+     * (the lock screen was removed or changed, a fingerprint was enrolled), and a key the row names that the
+     * Keystore no longer holds at all. Both leave the file in place and are repaired by [reenterPassword]. A phone
+     * with a healthy key, and a row that keeps no key ([ProtectionMode.ASK_EACH_TIME]), are left untouched.
+     */
+    suspend fun refreshKeyHealth() = mutex.withLock { refreshLocked() }
 
-    /** Stub for the RED commit of plan 04-20. */
-    @Suppress("UNUSED_PARAMETER")
+    /**
+     * Stores the password typed again for the certificate already in the vault, protected under [mode] with a new key
+     * generation (D-12, D-09). Used when the phone's security changed under a stored key, and after the PIN-sealed
+     * copy was discarded for too many wrong PINs ([VaultError.PinLockedOut]).
+     *
+     * [password] is first checked against the stored file; a wrong one returns [VaultError.Certificate] and changes
+     * nothing. The file is kept, the previous generation's keys are deleted once the new one is committed, the
+     * attempt counter starts again from zero and the row no longer needs re-entry. [mode] must be one of
+     * [availableModes], else [VaultError.ModeUnavailable]; [ProtectionMode.APP_PIN] needs [pin]. The caller owns
+     * [password] and [pin] and wipes them.
+     */
     suspend fun reenterPassword(password: CharArray, mode: ProtectionMode, pin: CharArray?): Outcome<CertificateSummary, VaultError> =
-        Outcome.Err(VaultError.NoCertificate)
+        mutex.withLock { reenterLocked(password, mode, pin) }
 
     private suspend fun inspectLocked(bytes: ByteArray, password: CharArray): Outcome<List<CertificateCandidate>, VaultError> {
         val ruc = try {
@@ -197,13 +215,7 @@ class CertificateVault @Inject constructor(
 
         var committed = false
         try {
-            val protection = when (
-                val made = when (mode) {
-                    ProtectionMode.DEVICE_CREDENTIAL -> protectWithDeviceCredential(password, generation, innerAlias, outerAlias)
-                    ProtectionMode.APP_PIN -> protectWithPin(password, pin ?: CharArray(0), generation, outerAlias)
-                    ProtectionMode.ASK_EACH_TIME -> Outcome.Ok(Protection.NONE)
-                }
-            ) {
+            val protection = when (val made = protect(mode, password, pin, generation, innerAlias, outerAlias)) {
                 is Outcome.Ok -> made.value
                 is Outcome.Err -> return made
             }
@@ -236,21 +248,7 @@ class CertificateVault @Inject constructor(
                 notAfter = candidate.notAfter.toEpochMilli(),
                 importedAt = clock.millis(),
             )
-            // The pointer write is the commit point. It runs to completion even if the caller is cancelled, so the
-            // flag below is set exactly when the row points at the new generation.
-            withContext(NonCancellable) {
-                committed = try {
-                    dao.upsert(row)
-                    true
-                } catch (_: Exception) {
-                    // A write that reported failure may still have landed; the row says which.
-                    try {
-                        dao.get()?.keyGeneration == generation
-                    } catch (_: Exception) {
-                        false
-                    }
-                }
-            }
+            committed = writePointer(row)
             if (!committed) return Outcome.Err(VaultError.StorageFailed(VaultStage.COMMIT))
         } finally {
             if (!committed) {
@@ -263,6 +261,38 @@ class CertificateVault @Inject constructor(
         if (previous != null) discard(previous)
         logger.info(TAG, "certificate stored as generation $generation")
         return Outcome.Ok(summaryOf(candidate))
+    }
+
+    /** Seals [password] under [mode] for key generation [generation]; [pin] is read only for [ProtectionMode.APP_PIN]. */
+    private suspend fun protect(
+        mode: ProtectionMode,
+        password: CharArray,
+        pin: CharArray?,
+        generation: Long,
+        innerAlias: String,
+        outerAlias: String,
+    ): Outcome<Protection, VaultError> = when (mode) {
+        ProtectionMode.DEVICE_CREDENTIAL -> protectWithDeviceCredential(password, generation, innerAlias, outerAlias)
+        ProtectionMode.APP_PIN -> protectWithPin(password, pin ?: CharArray(0), generation, outerAlias)
+        ProtectionMode.ASK_EACH_TIME -> Outcome.Ok(Protection.NONE)
+    }
+
+    /**
+     * The pointer write: the one database write that makes [row] the stored generation, and so the commit point. It
+     * runs to completion even if the caller is cancelled. Returns `true` exactly when the row points at
+     * [row]'s key generation afterwards; a write that reported failure may still have landed, and the row says which.
+     */
+    private suspend fun writePointer(row: CertificateVaultEntity): Boolean = withContext(NonCancellable) {
+        try {
+            dao.upsert(row)
+            true
+        } catch (_: Exception) {
+            try {
+                dao.get()?.keyGeneration == row.keyGeneration
+            } catch (_: Exception) {
+                false
+            }
+        }
     }
 
     /** What a protection mode writes into the row; every field is `null` when the mode keeps nothing. */
@@ -353,9 +383,19 @@ class CertificateVault @Inject constructor(
         if (row.needsReentry) return Outcome.Err(VaultError.NeedsPasswordReentry)
         // The stored mode decides, never availableModes(): a row sealed under a lock screen the user has since
         // removed is a key-lifecycle matter (D-12), not a reason to refuse here.
-        return when (val mode = modeOf(row) ?: return Outcome.Err(VaultError.NeedsPasswordReentry)) {
+        val storedMode = modeOf(row) ?: return Outcome.Err(VaultError.NeedsPasswordReentry)
+        // A key the row names but the Keystore no longer holds is the same dead end as an invalidated one (D-12): the
+        // password cannot be released, the file is intact, and typing the password again is the repair. Checking here
+        // keeps it ahead of the prompt and ahead of the PIN counter, so it costs the user no attempt.
+        if (keysVanished(row)) {
+            markNeedsReentry(row, "a stored key is gone")
+            return Outcome.Err(VaultError.KeyInvalidated)
+        }
+        return when (val mode = storedMode) {
             ProtectionMode.DEVICE_CREDENTIAL -> unlockWithDeviceCredential(row, mode)
-            ProtectionMode.APP_PIN -> unlockWithPin(row, mode, secret)
+            ProtectionMode.APP_PIN -> releasePin(row, mode, secret) { password, certificateBytes ->
+                identityOf(certificateBytes, password, row)
+            }
             ProtectionMode.ASK_EACH_TIME -> unlockWithTypedPassword(row, secret)
         }
     }
@@ -380,7 +420,7 @@ class CertificateVault @Inject constructor(
             val prepared = when (val made = keys.decryptCipher(innerAlias, innerIv)) {
                 is Outcome.Ok -> made.value
                 is Outcome.Err -> {
-                    if (made.error == VaultError.KeyInvalidated) markNeedsReentry(row)
+                    if (made.error == VaultError.KeyInvalidated) markNeedsReentry(row, "key invalidated")
                     return made
                 }
             }
@@ -417,9 +457,15 @@ class CertificateVault @Inject constructor(
      * 4. only then is the key derived and the inner layer opened. A wrong PIN keeps the increment; the right one
      *    resets it. The tenth failure discards the PIN-sealed copy and leaves the file in place.
      *
-     * The PIN never leaves this function except as the derived key, and nothing derived from it is kept.
+     * The PIN never leaves this function except as the derived key, and nothing derived from it is kept. On the right
+     * PIN, [use] receives the released `.p12` password and the stored file; both are wiped when it returns.
      */
-    private suspend fun unlockWithPin(row: CertificateVaultEntity, mode: ProtectionMode, secret: UnlockSecret?): Outcome<SigningIdentity, VaultError> {
+    private suspend fun <T> releasePin(
+        row: CertificateVaultEntity,
+        mode: ProtectionMode,
+        secret: UnlockSecret?,
+        use: suspend (password: CharArray, certificateBytes: ByteArray) -> Outcome<T, VaultError>,
+    ): Outcome<T, VaultError> {
         val pin = (secret as? UnlockSecret.Pin)?.digits ?: return Outcome.Err(VaultError.SecretRequired)
         if (!AppPinProtection.validate(pin, pinPolicy)) return Outcome.Err(VaultError.PinInvalid)
 
@@ -485,7 +531,7 @@ class CertificateVault @Inject constructor(
             passwordChars = PasswordSealing.passwordChars(passwordBytes)
                 ?: return Outcome.Err(VaultError.StorageFailed(VaultStage.UNSEAL))
 
-            return identityOf(certificateBytes, passwordChars, row)
+            return use(passwordChars, certificateBytes)
         } finally {
             joined.fill(0)
             passwordBytes?.fill(0)
@@ -563,6 +609,106 @@ class CertificateVault @Inject constructor(
             is Outcome.Ok -> Outcome.Ok(identity.value)
             is Outcome.Err -> Outcome.Err(VaultError.Certificate(identity.error))
         }
+
+    private suspend fun refreshLocked() {
+        val row = try {
+            dao.get()
+        } catch (e: Exception) {
+            rethrowCancellation(e)
+            null
+        } ?: return
+        if (row.needsReentry) return
+        val mode = modeOf(row) ?: return
+        if (mode == ProtectionMode.ASK_EACH_TIME) return
+        if (keysVanished(row)) {
+            markNeedsReentry(row, "a stored key is gone")
+            return
+        }
+        if (mode == ProtectionMode.DEVICE_CREDENTIAL) {
+            val alias = row.innerKeyAlias ?: return
+            val iv = row.innerIv ?: return
+            // The same port call unlock uses: initialising the cipher is where the platform reports a permanently
+            // invalidated key, and it shows no prompt. The cipher itself is never used.
+            val probe = keys.decryptCipher(alias, iv)
+            if (probe is Outcome.Err && probe.error == VaultError.KeyInvalidated) markNeedsReentry(row, "key invalidated")
+        }
+    }
+
+    private suspend fun reenterLocked(password: CharArray, mode: ProtectionMode, pin: CharArray?): Outcome<CertificateSummary, VaultError> {
+        if (mode !in availableModes()) return Outcome.Err(VaultError.ModeUnavailable)
+        if (mode == ProtectionMode.APP_PIN && (pin == null || !AppPinProtection.validate(pin, pinPolicy))) {
+            return Outcome.Err(VaultError.PinInvalid)
+        }
+        val row = when (val read = readRow()) {
+            is Outcome.Ok -> read.value ?: return Outcome.Err(VaultError.NoCertificate)
+            is Outcome.Err -> return read
+        }
+        // Nothing is created before the password is proven against the stored file, so a wrong one changes nothing.
+        val certificateBytes = readCertificate(row) ?: return Outcome.Err(VaultError.StorageFailed(VaultStage.FILE_READ))
+        when (val verified = CertificateInspector.identity(certificateBytes, password, row.entryAlias)) {
+            is Outcome.Ok -> Unit
+            is Outcome.Err -> return Outcome.Err(VaultError.Certificate(verified.error))
+        }
+        return resealLocked(row, password, mode, pin)
+    }
+
+    /**
+     * Seals [password] under [mode] in a new key generation and points the row at it, keeping the certificate file,
+     * the chosen entry and the metadata of [previous]. The PIN columns, the attempt counter and the re-entry flag
+     * start clean. Only keys are removed afterwards (the previous generation's) or on failure (the new one's): the
+     * file name is shared by both generations and must survive.
+     */
+    private suspend fun resealLocked(
+        previous: CertificateVaultEntity,
+        password: CharArray,
+        mode: ProtectionMode,
+        pin: CharArray?,
+    ): Outcome<CertificateSummary, VaultError> {
+        val generation = nextGeneration(previous)
+        val innerAlias = PasswordSealing.innerAlias(generation)
+        val outerAlias = PasswordSealing.outerAlias(generation)
+
+        var committed = false
+        try {
+            val protection = when (val made = protect(mode, password, pin, generation, innerAlias, outerAlias)) {
+                is Outcome.Ok -> made.value
+                is Outcome.Err -> return made
+            }
+            val row = CertificateVaultEntity(
+                id = previous.id,
+                fileName = previous.fileName,
+                fileGeneration = previous.fileGeneration,
+                keyGeneration = generation,
+                protectionMode = mode.name,
+                innerKeyAlias = protection.innerKeyAlias,
+                outerKeyAlias = protection.outerKeyAlias,
+                wrappedPassword = protection.wrappedPassword,
+                innerIv = protection.innerIv,
+                outerIv = protection.outerIv,
+                pinSalt = protection.pinSalt,
+                pinIterations = protection.pinIterations,
+                pinFailedAttempts = 0,
+                pinLastFailureAt = null,
+                needsReentry = false,
+                entryAlias = previous.entryAlias,
+                holderName = previous.holderName,
+                rucCandidates = previous.rucCandidates,
+                notBefore = previous.notBefore,
+                notAfter = previous.notAfter,
+                importedAt = previous.importedAt,
+            )
+            committed = writePointer(row)
+            if (!committed) return Outcome.Err(VaultError.StorageFailed(VaultStage.COMMIT))
+        } finally {
+            if (!committed) {
+                keys.delete(innerAlias)
+                keys.delete(outerAlias)
+            }
+        }
+        discardKeys(previous)
+        logger.info(TAG, "password sealed again as generation $generation")
+        return Outcome.Ok(summaryOfRow(previous))
+    }
 
     private suspend fun removeLocked(): Outcome<Unit, VaultError> {
         val row = when (val read = readRow()) {
@@ -671,33 +817,50 @@ class CertificateVault @Inject constructor(
     /** Deletes the file and keys a row pointed at, once nothing refers to them any more. */
     private fun discard(row: CertificateVaultEntity) {
         files.delete(row.fileName)
+        discardKeys(row)
+    }
+
+    /** Deletes only the keys [row] pointed at. The file stays: re-entry and the upgrade keep it under the new generation. */
+    private fun discardKeys(row: CertificateVaultEntity) {
         row.innerKeyAlias?.let { keys.delete(it) }
         row.outerKeyAlias?.let { keys.delete(it) }
     }
 
-    private suspend fun markNeedsReentry(row: CertificateVaultEntity) {
+    private suspend fun markNeedsReentry(row: CertificateVaultEntity, reason: String) {
         try {
             withContext(NonCancellable) { dao.upsert(row.rebuilt(needsReentry = true)) }
-            logger.warn(TAG, "key invalidated, password must be entered again")
+            logger.warn(TAG, "$reason, password must be entered again")
         } catch (e: Exception) {
             rethrowCancellation(e)
-            logger.warn(TAG, "key invalidated, the row could not be marked")
+            logger.warn(TAG, "$reason, the row could not be marked")
         }
     }
 
+    /**
+     * `true` when a Keystore key [row] names is not there any more (D-12). A key is counted as gone only when it can
+     * neither be read nor found in the alias list. Both lookups also answer "nothing" when the Keystore itself
+     * fails, so a transient fault can read as a vanished key; the cost is one password re-entry, with the file kept.
+     */
+    private fun keysVanished(row: CertificateVaultEntity): Boolean {
+        if (modeOf(row) == ProtectionMode.ASK_EACH_TIME) return false
+        return listOfNotNull(row.innerKeyAlias, row.outerKeyAlias).any { alias -> keys.key(alias) == null && alias !in keys.aliases() }
+    }
+
     private fun stateOf(row: CertificateVaultEntity): VaultState {
-        val summary = CertificateSummary(
-            holderName = row.holderName,
-            notBefore = Instant.ofEpochMilli(row.notBefore),
-            notAfter = Instant.ofEpochMilli(row.notAfter),
-            rucCandidates = row.rucCandidates.split(',').filter { it.isNotEmpty() }.toSet(),
-        )
+        val summary = summaryOfRow(row)
         val mode = modeOf(row)
         // A stored mode this build does not know is treated as unusable until the password is entered again.
         return if (row.needsReentry || mode == null) VaultState.NeedsReentry(summary) else VaultState.Ready(summary, mode)
     }
 
     private fun modeOf(row: CertificateVaultEntity): ProtectionMode? = ProtectionMode.entries.firstOrNull { it.name == row.protectionMode }
+
+    private fun summaryOfRow(row: CertificateVaultEntity) = CertificateSummary(
+        holderName = row.holderName,
+        notBefore = Instant.ofEpochMilli(row.notBefore),
+        notAfter = Instant.ofEpochMilli(row.notAfter),
+        rucCandidates = row.rucCandidates.split(',').filter { it.isNotEmpty() }.toSet(),
+    )
 
     private fun summaryOf(candidate: CertificateCandidate) =
         CertificateSummary(candidate.holderName, candidate.notBefore, candidate.notAfter, candidate.rucCandidates)
