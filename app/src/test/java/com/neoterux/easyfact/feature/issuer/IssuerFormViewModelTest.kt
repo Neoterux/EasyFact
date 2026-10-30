@@ -119,7 +119,7 @@ class IssuerFormViewModelTest {
 
         assertEquals(R.string.issuer_error_ruc_check_digit, state.errors[IssuerField.RUC])
         assertEquals(R.string.issuer_error_out_of_range, state.errors[IssuerField.ESTABLISHMENT])
-        assertNotEquals(R.string.issuer_error_generic, state.errors[IssuerField.RUC])
+        assertNotEquals(state.errors[IssuerField.RUC], state.errors[IssuerField.ESTABLISHMENT])
     }
 
     @Test

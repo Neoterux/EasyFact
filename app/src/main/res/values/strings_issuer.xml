@@ -59,7 +59,6 @@
     <string name="issuer_prefill_dismiss">No, gracias</string>
 
     <!-- Field errors (D-28): plain words, one message per reason, shown under the field -->
-    <string name="issuer_error_generic">Revise este dato.</string>
     <string name="issuer_error_required_ruc">Escriba su RUC.</string>
     <string name="issuer_error_required_legal_name">Escriba su razón social.</string>
     <string name="issuer_error_required_address">Escriba la dirección de su establecimiento matriz.</string>

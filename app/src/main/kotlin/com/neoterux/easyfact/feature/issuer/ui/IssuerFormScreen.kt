@@ -441,9 +441,9 @@ private fun IssuerFormErrorsPreview() = PreviewHost(
     IssuerFormUiState(
         fields = previewFields.copy(ruc = "99999", establishment = "000", emissionPoint = ""),
         errors = mapOf(
-            IssuerField.RUC to R.string.issuer_error_generic,
-            IssuerField.ESTABLISHMENT to R.string.issuer_error_generic,
-            IssuerField.EMISSION_POINT to R.string.issuer_error_generic,
+            IssuerField.RUC to R.string.issuer_error_ruc_wrong_length,
+            IssuerField.ESTABLISHMENT to R.string.issuer_error_out_of_range,
+            IssuerField.EMISSION_POINT to R.string.issuer_error_required_emission_point,
         ),
         loaded = true,
     ),

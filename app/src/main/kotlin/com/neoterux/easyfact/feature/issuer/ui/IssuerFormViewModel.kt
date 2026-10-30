@@ -93,7 +93,7 @@ data class IssuerFormUiState(
 @HiltViewModel
 class IssuerFormViewModel internal constructor(
     private val repository: IssuerRepository,
-    @Suppress("UnusedPrivateProperty") private val vaultState: Flow<VaultState>,
+    private val vaultState: Flow<VaultState>,
     private val logger: Logger,
 ) : ViewModel() {
 
@@ -104,11 +104,22 @@ class IssuerFormViewModel internal constructor(
     private val mutableState = MutableStateFlow(IssuerFormUiState())
     val uiState: StateFlow<IssuerFormUiState> = mutableState.asStateFlow()
 
+    /** The latest certificate state; read inside the state updates, which re-run until they win, so the last one is right. */
+    @Volatile
+    private var latestVault: VaultState = VaultState.Empty
+
     init {
         viewModelScope.launch {
             val stored = guarded("load") { repository.loadForm() }
             mutableState.update { state ->
-                if (stored == null) state.copy(loaded = true) else state.withStored(stored)
+                val loaded = if (stored == null) state.copy(loaded = true) else state.withStored(stored)
+                loaded.withOffer()
+            }
+        }
+        viewModelScope.launch {
+            vaultState.collect { vault ->
+                latestVault = vault
+                mutableState.update { it.withOffer() }
             }
         }
     }
@@ -143,9 +154,17 @@ class IssuerFormViewModel internal constructor(
         )
     }
 
-    fun acceptPrefill() = Unit
+    /** Fills the RUC (only when the certificate holds exactly one) and the legal name; nothing else is touched. */
+    fun acceptPrefill() = mutableState.update { state ->
+        val offer = state.prefill ?: return@update state
+        val fields = state.fields.copy(
+            legalName = offer.holderName,
+            ruc = offer.ruc ?: state.fields.ruc,
+        )
+        state.copy(fields = fields, prefill = null, prefillHandled = true)
+    }
 
-    fun dismissPrefill() = Unit
+    fun dismissPrefill() = mutableState.update { it.copy(prefill = null, prefillHandled = true) }
 
     /** Validates and stores the form. Errors appear only now, each under its own field. */
     fun save() {
@@ -181,6 +200,17 @@ class IssuerFormViewModel internal constructor(
         null
     }
 
+    /** The offer for the current certificate: only before any issuer is saved and until it is answered (D-04). */
+    private fun IssuerFormUiState.withOffer(): IssuerFormUiState {
+        val vault = latestVault
+        val offer = if (loaded && !hadStoredProfile && !prefillHandled && vault is VaultState.Ready) {
+            PrefillOffer(holderName = vault.summary.holderName, ruc = vault.summary.rucCandidates.singleOrNull())
+        } else {
+            null
+        }
+        return copy(prefill = offer)
+    }
+
     private fun IssuerFormUiState.withStored(stored: StoredIssuerForm): IssuerFormUiState {
         val form = stored.form
         return copy(
@@ -200,6 +230,7 @@ class IssuerFormViewModel internal constructor(
             ),
             legendNeedsReview = stored.legendNeedsReview,
             loaded = true,
+            hadStoredProfile = true,
         )
     }
 
