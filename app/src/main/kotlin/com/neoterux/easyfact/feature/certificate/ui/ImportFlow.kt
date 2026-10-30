@@ -106,12 +106,13 @@ internal fun MessageNotice(state: CertificateUiState) {
 /** The step the import is on. A step that does not apply to this file or phone is never drawn. */
 @Composable
 fun ColumnScope.ImportStepContent(state: CertificateUiState, actions: ImportActions) {
+    val reentering = state.purpose == FlowPurpose.REENTER
     when (val step = state.import) {
         ImportStep.Idle, ImportStep.Done -> Unit
         ImportStep.PickFile -> PickFileStep(state, actions)
         ImportStep.EnterPassword -> PasswordStep(state, actions)
         is ImportStep.ChooseEntry -> ChooseEntryStep(step.options, actions)
-        is ImportStep.ChooseProtection -> ChooseProtectionStep(step.modes, actions)
+        is ImportStep.ChooseProtection -> ChooseProtectionStep(step.modes, actions, reentering)
         ImportStep.SetPin -> SetPinStep(state, actions)
         ImportStep.Saving -> SavingStep()
     }
@@ -127,16 +128,20 @@ private fun StepHeader(title: String, instruction: String) {
     Text(text = instruction, style = MaterialTheme.typography.bodyLarge)
 }
 
+/** The way out of a step: "Cancelar importación" while importing or renewing, "Volver sin cambios" while typing the password again. */
 @Composable
-private fun CancelImport(onCancel: () -> Unit) {
+private fun CancelImport(onCancel: () -> Unit, reentering: Boolean = false) {
     TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
-        Text(stringResource(R.string.import_cancel))
+        Text(stringResource(if (reentering) R.string.reenter_cancel else R.string.import_cancel))
     }
 }
 
 @Composable
 private fun PickFileStep(state: CertificateUiState, actions: ImportActions) {
     StepHeader(stringResource(R.string.import_pick_title), stringResource(R.string.import_pick_instruction))
+    if (state.purpose == FlowPurpose.RENEW) {
+        Text(text = stringResource(R.string.import_renew_note), style = MaterialTheme.typography.bodyLarge)
+    }
     MessageNotice(state)
     Button(onClick = actions.onChooseFile, modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.import_pick_action))
@@ -155,7 +160,11 @@ private fun PasswordStep(state: CertificateUiState, actions: ImportActions) {
             actions.onPasswordSubmit(chars)
         }
     }
-    StepHeader(stringResource(R.string.import_password_title), stringResource(R.string.import_password_instruction))
+    val reentering = state.purpose == FlowPurpose.REENTER
+    StepHeader(
+        stringResource(R.string.import_password_title),
+        stringResource(if (reentering) R.string.reenter_password_instruction else R.string.import_password_instruction),
+    )
     MessageNotice(state)
     SecretField(
         value = typed,
@@ -168,7 +177,7 @@ private fun PasswordStep(state: CertificateUiState, actions: ImportActions) {
     Button(onClick = { submit() }, enabled = typed.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.import_password_action))
     }
-    CancelImport(actions.onCancel)
+    CancelImport(actions.onCancel, reentering)
 }
 
 /** One large card per usable entry: the holder and the expiry, never the file's own entry name (D-14, SETUP-06). */
@@ -194,7 +203,7 @@ private fun ChooseEntryStep(options: List<EntryOption>, actions: ImportActions) 
  * screen lock, and never says a fingerprint protects the certificate now (SETUP-08, D-09).
  */
 @Composable
-private fun ChooseProtectionStep(modes: List<ProtectionMode>, actions: ImportActions) {
+private fun ChooseProtectionStep(modes: List<ProtectionMode>, actions: ImportActions, reentering: Boolean) {
     var selected by remember { mutableStateOf<ProtectionMode?>(null) }
     StepHeader(stringResource(R.string.import_protection_title), stringResource(R.string.import_protection_instruction))
     Column(modifier = Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -214,7 +223,7 @@ private fun ChooseProtectionStep(modes: List<ProtectionMode>, actions: ImportAct
     ) {
         Text(stringResource(R.string.import_protection_action))
     }
-    CancelImport(actions.onCancel)
+    CancelImport(actions.onCancel, reentering)
 }
 
 @Composable
@@ -289,7 +298,7 @@ private fun SetPinStep(state: CertificateUiState, actions: ImportActions) {
     ) {
         Text(stringResource(R.string.import_pin_action))
     }
-    CancelImport(actions.onCancel)
+    CancelImport(actions.onCancel, state.purpose == FlowPurpose.REENTER)
 }
 
 @Composable
@@ -330,6 +339,18 @@ private fun PickFilePreview() = StepHost(CertificateUiState(loaded = true, impor
 @Composable
 private fun PickFileTooLargePreview() = StepHost(
     CertificateUiState(loaded = true, import = ImportStep.PickFile, message = R.string.certificate_error_too_large),
+)
+
+@ImportPreviews
+@Composable
+private fun PickFileRenewPreview() = StepHost(
+    CertificateUiState(loaded = true, import = ImportStep.PickFile, purpose = FlowPurpose.RENEW),
+)
+
+@ImportPreviews
+@Composable
+private fun PasswordReentryPreview() = StepHost(
+    CertificateUiState(loaded = true, import = ImportStep.EnterPassword, purpose = FlowPurpose.REENTER),
 )
 
 @ImportPreviews

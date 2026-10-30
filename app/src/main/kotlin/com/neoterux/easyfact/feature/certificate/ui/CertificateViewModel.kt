@@ -147,7 +147,12 @@ class CertificateViewModel @Inject constructor(
 ) : ViewModel() {
 
     /** The part of the state the import flow owns; the overview comes from the vault. */
-    private data class ImportProgress(val step: ImportStep = ImportStep.Idle, val message: Int? = null, val messageDate: Instant? = null)
+    private data class ImportProgress(
+        val step: ImportStep = ImportStep.Idle,
+        val message: Int? = null,
+        val messageDate: Instant? = null,
+        val purpose: FlowPurpose = FlowPurpose.IMPORT,
+    )
 
     private val flow = MutableStateFlow(ImportProgress())
 
@@ -163,21 +168,33 @@ class CertificateViewModel @Inject constructor(
 
     private val accessFlow = MutableStateFlow(AccessProgress())
 
-    val uiState: StateFlow<CertificateUiState> = combine(vault.state, flow, accessFlow) { stored, import, access ->
+    /** Whether the move to the screen lock is worth offering; the phone's lock screen changes without the vault row changing. */
+    private val upgradeFlow = MutableStateFlow(false)
+
+    /** Counts the times the screen came back to the front, so the days left are counted again from the clock. */
+    private val resumes = MutableStateFlow(0)
+
+    val uiState: StateFlow<CertificateUiState> = combine(vault.state, flow, accessFlow, upgradeFlow, resumes) { stored, import, access, upgrade, _ ->
         CertificateUiState(
             loaded = true,
             overview = overviewOf(stored),
             import = import.step,
             message = import.message,
             messageDate = import.messageDate,
+            purpose = import.purpose,
             checking = access.checking,
             access = access.result,
             secretRequest = access.secretRequest,
             secretPurpose = access.secretPurpose,
             secretError = access.secretError,
             confirmingRemove = access.confirmingRemove,
+            canUpgrade = upgrade,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), CertificateUiState())
+
+    init {
+        viewModelScope.launch { vault.state.collect { refreshUpgrade() } }
+    }
 
     private var pendingBytes: ByteArray? = null
     private var pendingPassword: CharArray? = null
@@ -210,38 +227,159 @@ class CertificateViewModel @Inject constructor(
                 return
             }
         }
-        checkAccess(secret)
+        when (accessFlow.value.secretPurpose) {
+            SecretPurpose.CHECK -> checkAccess(secret)
+            SecretPurpose.UPGRADE -> upgradeToScreenLock(secret)
+        }
     }
 
     /** Begins a renewal: the import steps, with the stored certificate kept until the new one is stored (D-17). */
-    fun renew() = Unit
+    fun renew() = begin(FlowPurpose.RENEW, ImportStep.PickFile)
 
     /** Asks for confirmation before the certificate is removed (D-18); nothing is removed yet. */
-    fun requestRemove() = Unit
+    fun requestRemove() {
+        accessFlow.update { if (it.checking) it else it.copy(confirmingRemove = true, result = null) }
+    }
 
     /** The user kept the certificate: the confirmation closes. */
-    fun cancelRemove() = Unit
+    fun cancelRemove() {
+        accessFlow.update { it.copy(confirmingRemove = false) }
+    }
 
     /** The user confirmed: deletes the certificate, its sealed password and its keys; issuer data and numbering stay. */
-    fun confirmRemove() = Unit
+    fun confirmRemove() {
+        if (!accessFlow.value.confirmingRemove || accessFlow.value.checking) return
+        viewModelScope.launch {
+            accessFlow.update { it.copy(confirmingRemove = false, checking = true, result = null) }
+            when (val removed = vault.remove()) {
+                is Outcome.Ok -> accessFlow.update { it.copy(checking = false) }
+                is Outcome.Err -> accessFlow.update { it.copy(checking = false, result = accessMessageOf(removed.error)) }
+            }
+        }
+    }
 
     /**
      * Moves the certificate to the phone's screen lock (D-11). With no [secret] it opens the entry dialog for the
      * current PIN or password; with one it switches. This class owns [secret] and wipes it.
      */
-    fun upgradeToScreenLock(secret: UnlockSecret? = null) = Unit
+    fun upgradeToScreenLock(secret: UnlockSecret? = null) {
+        if (accessFlow.value.checking) {
+            wipeSecret(secret)
+            return
+        }
+        viewModelScope.launch { runUpgrade(secret) }
+    }
+
+    private suspend fun runUpgrade(secret: UnlockSecret?) {
+        try {
+            if (secret == null) {
+                val mode = (vault.state.first() as? VaultState.Ready)?.mode
+                accessFlow.update {
+                    if (mode == ProtectionMode.APP_PIN || mode == ProtectionMode.ASK_EACH_TIME) {
+                        it.copy(secretRequest = mode, secretPurpose = SecretPurpose.UPGRADE, secretError = null, result = null)
+                    } else {
+                        it.copy(result = AccessMessage.Text(R.string.certificate_error_mode_unavailable))
+                    }
+                }
+                return
+            }
+            accessFlow.update { it.copy(checking = true, result = null, secretError = null) }
+            val outcome = try {
+                vault.switchToDeviceCredential(secret)
+            } finally {
+                wipeSecret(secret)
+            }
+            when (outcome) {
+                is Outcome.Ok -> {
+                    accessFlow.update {
+                        it.copy(
+                            checking = false,
+                            result = AccessMessage.Success(R.string.certificate_upgrade_done),
+                            secretRequest = null,
+                            secretError = null,
+                        )
+                    }
+                    refreshUpgrade()
+                }
+                is Outcome.Err -> failAccess(outcome.error)
+            }
+        } finally {
+            wipeSecret(secret)
+        }
+    }
 
     /** Begins typing the password again after the phone's security changed or the PIN copy was discarded (D-12). */
-    fun startReentry() = Unit
+    fun startReentry() = begin(FlowPurpose.REENTER, ImportStep.EnterPassword)
 
     /**
      * Stores the password typed again under [mode] for the certificate already stored (D-12). This class owns
      * [password] and [pin] and wipes them.
      */
-    fun reenterPassword(password: CharArray, mode: ProtectionMode, pin: CharArray? = null) = Unit
+    fun reenterPassword(password: CharArray, mode: ProtectionMode, pin: CharArray? = null) {
+        viewModelScope.launch { runReentry(password, mode, pin) }
+    }
+
+    /** Stores the typed [password] again under [mode]; [password] and [pin] are overwritten whatever the outcome. */
+    private suspend fun runReentry(password: CharArray, mode: ProtectionMode, pin: CharArray?) {
+        flow.value = ImportProgress(step = ImportStep.Saving, purpose = FlowPurpose.REENTER)
+        val result = try {
+            vault.reenterPassword(password, mode, pin)
+        } finally {
+            password.fill(NUL)
+            pin?.fill(NUL)
+        }
+        flow.value = when (result) {
+            is Outcome.Ok -> progress(step = ImportStep.Done)
+            // The file is kept and the password was wiped: the user types it again.
+            is Outcome.Err -> progress(
+                step = ImportStep.EnterPassword,
+                message = vaultErrorText(result.error),
+                messageDate = certificateErrorDate(result.error),
+            )
+        }
+    }
+
+    /** The password typed in the re-entry flow: keep it while the protection is chosen, then store it. */
+    private fun submitReentryPassword(password: CharArray) {
+        if (flow.value.step != ImportStep.EnterPassword) {
+            password.fill(NUL)
+            return
+        }
+        pendingPassword?.fill(NUL)
+        pendingPassword = password
+        viewModelScope.launch {
+            val modes = vault.availableModes()
+            offeredModes = modes
+            if (modes.size == 1) {
+                reentryCommit(modes.single(), pin = null)
+            } else {
+                flow.value = progress(step = ImportStep.ChooseProtection(modes))
+            }
+        }
+    }
+
+    private suspend fun reentryCommit(mode: ProtectionMode, pin: CharArray?) {
+        val password = pendingPassword
+        pendingPassword = null
+        if (password == null) {
+            pin?.fill(NUL)
+            return fail(R.string.certificate_error_storage, ImportStep.EnterPassword)
+        }
+        runReentry(password, mode, pin)
+    }
 
     /** The screen came back to the front: look for a lost key, and read the date and the phone's lock screen again. */
-    fun onResume() = Unit
+    fun onResume() {
+        viewModelScope.launch {
+            vault.refreshKeyHealth()
+            refreshUpgrade()
+            resumes.update { it + 1 }
+        }
+    }
+
+    private suspend fun refreshUpgrade() {
+        upgradeFlow.value = vault.canUpgradeToDeviceCredential()
+    }
 
     /** Closes the secret entry dialog without checking anything. */
     fun cancelSecretEntry() {
@@ -319,10 +457,18 @@ class CertificateViewModel @Inject constructor(
     }
 
     /** Begins an import: the file step, with nothing from an earlier attempt left behind. */
-    fun startImport() {
+    fun startImport() = begin(FlowPurpose.IMPORT, ImportStep.PickFile)
+
+    /** Starts [purpose]'s flow at [step], forgetting what an earlier flow held and the result it left on screen. */
+    private fun begin(purpose: FlowPurpose, step: ImportStep) {
         wipe()
-        flow.value = ImportProgress(step = ImportStep.PickFile)
+        accessFlow.update { it.copy(result = null) }
+        flow.value = ImportProgress(step = step, purpose = purpose)
     }
+
+    /** The flow's progress at [step], for the purpose the flow already has. */
+    private fun progress(step: ImportStep, message: Int? = null, messageDate: Instant? = null): ImportProgress =
+        ImportProgress(step = step, message = message, messageDate = messageDate, purpose = flow.value.purpose)
 
     /** Leaves the import from any step and drops everything it held; the overview is shown again. */
     fun cancelImport() {
@@ -342,7 +488,7 @@ class CertificateViewModel @Inject constructor(
             if (bytes.size > CertificateInspector.MAX_STORE_BYTES) return@launch fail(R.string.certificate_error_too_large)
             wipe()
             pendingBytes = bytes
-            flow.value = ImportProgress(step = ImportStep.EnterPassword)
+            flow.value = progress(step = ImportStep.EnterPassword)
         }
     }
 
@@ -351,6 +497,7 @@ class CertificateViewModel @Inject constructor(
      * it keeps it only while a later step still needs it.
      */
     fun onPasswordSubmitted(password: CharArray) {
+        if (flow.value.purpose == FlowPurpose.REENTER) return submitReentryPassword(password)
         val bytes = pendingBytes
         if (bytes == null || flow.value.step != ImportStep.EnterPassword) {
             password.fill(NUL)
@@ -374,7 +521,7 @@ class CertificateViewModel @Inject constructor(
                 chosen = found.single()
                 chooseProtection()
             } else {
-                flow.value = ImportProgress(step = ImportStep.ChooseEntry(entryOptions()))
+                flow.value = progress(step = ImportStep.ChooseEntry(entryOptions()))
             }
         }
     }
@@ -390,7 +537,9 @@ class CertificateViewModel @Inject constructor(
     fun onProtectionChosen(mode: ProtectionMode) {
         if (flow.value.step !is ImportStep.ChooseProtection || mode !in offeredModes) return
         if (mode == ProtectionMode.APP_PIN) {
-            flow.value = ImportProgress(step = ImportStep.SetPin)
+            flow.value = progress(step = ImportStep.SetPin)
+        } else if (flow.value.purpose == FlowPurpose.REENTER) {
+            viewModelScope.launch { reentryCommit(mode, pin = null) }
         } else {
             viewModelScope.launch { commit(mode, pin = null) }
         }
@@ -414,7 +563,9 @@ class CertificateViewModel @Inject constructor(
             if (refusal != null) fail(refusal)
             return
         }
-        viewModelScope.launch { commit(ProtectionMode.APP_PIN, first) }
+        viewModelScope.launch {
+            if (flow.value.purpose == FlowPurpose.REENTER) reentryCommit(ProtectionMode.APP_PIN, first) else commit(ProtectionMode.APP_PIN, first)
+        }
     }
 
     /**
@@ -425,19 +576,22 @@ class CertificateViewModel @Inject constructor(
         when (flow.value.step) {
             ImportStep.Idle, ImportStep.Saving -> Unit
             ImportStep.Done, ImportStep.PickFile -> cancelImport()
-            ImportStep.EnterPassword -> {
-                wipe()
-                flow.value = ImportProgress(step = ImportStep.PickFile)
-            }
+            ImportStep.EnterPassword ->
+                if (flow.value.purpose == FlowPurpose.REENTER) {
+                    cancelImport()
+                } else {
+                    wipe()
+                    flow.value = progress(step = ImportStep.PickFile)
+                }
             is ImportStep.ChooseEntry -> backToPassword()
             is ImportStep.ChooseProtection ->
                 if (candidates.size > 1) {
                     chosen = null
-                    flow.value = ImportProgress(step = ImportStep.ChooseEntry(entryOptions()))
+                    flow.value = progress(step = ImportStep.ChooseEntry(entryOptions()))
                 } else {
                     backToPassword()
                 }
-            ImportStep.SetPin -> flow.value = ImportProgress(step = ImportStep.ChooseProtection(offeredModes))
+            ImportStep.SetPin -> flow.value = progress(step = ImportStep.ChooseProtection(offeredModes))
         }
     }
 
@@ -447,7 +601,7 @@ class CertificateViewModel @Inject constructor(
         pendingPassword = null
         candidates = emptyList()
         chosen = null
-        flow.value = ImportProgress(step = ImportStep.EnterPassword)
+        flow.value = progress(step = ImportStep.EnterPassword)
     }
 
     /** With one protection the phone offers, store at once; with several, ask which (D-09). */
@@ -457,7 +611,7 @@ class CertificateViewModel @Inject constructor(
         if (modes.size == 1) {
             commit(modes.single(), pin = null)
         } else {
-            flow.value = ImportProgress(step = ImportStep.ChooseProtection(modes))
+            flow.value = progress(step = ImportStep.ChooseProtection(modes))
         }
     }
 
@@ -473,7 +627,7 @@ class CertificateViewModel @Inject constructor(
             pin?.fill(NUL)
             return fail(R.string.certificate_error_storage, ImportStep.EnterPassword)
         }
-        flow.value = ImportProgress(step = ImportStep.Saving)
+        flow.value = progress(step = ImportStep.Saving)
         val stored = try {
             vault.commit(bytes, password, entry, mode, pin)
         } finally {
@@ -486,10 +640,10 @@ class CertificateViewModel @Inject constructor(
         flow.value = when (stored) {
             is Outcome.Ok -> {
                 pendingBytes = null
-                ImportProgress(step = ImportStep.Done)
+                progress(step = ImportStep.Done)
             }
             // The file stays for another try; the password was wiped, so the user types it again.
-            is Outcome.Err -> ImportProgress(
+            is Outcome.Err -> progress(
                 step = ImportStep.EnterPassword,
                 message = vaultErrorText(stored.error),
                 messageDate = certificateErrorDate(stored.error),
@@ -498,7 +652,7 @@ class CertificateViewModel @Inject constructor(
     }
 
     private fun fail(error: VaultError, step: ImportStep) {
-        flow.value = ImportProgress(step = step, message = vaultErrorText(error), messageDate = certificateErrorDate(error))
+        flow.value = progress(step = step, message = vaultErrorText(error), messageDate = certificateErrorDate(error))
     }
 
     private fun fail(@StringRes message: Int, step: ImportStep? = null) {

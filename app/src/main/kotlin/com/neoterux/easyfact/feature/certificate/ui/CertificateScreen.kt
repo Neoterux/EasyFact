@@ -21,12 +21,17 @@ import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -38,6 +43,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.neoterux.easyfact.R
 import com.neoterux.easyfact.core.ui.EasyFactScreen
@@ -54,6 +60,12 @@ import java.util.Locale
 object CertificateTags {
     const val CHECK_ACCESS = "certificate.checkAccess"
     const val ACCESS_RESULT = "certificate.accessResult"
+    const val REENTER = "certificate.reenter"
+    const val UPGRADE = "certificate.upgrade"
+    const val RENEW = "certificate.renew"
+    const val REMOVE = "certificate.remove"
+    const val REMOVE_CONFIRM = "certificate.removeConfirm"
+    const val REMOVE_KEEP = "certificate.removeKeep"
 }
 
 /** What the certificate screen can ask for; each is a function so the screen stays stateless and previewable. */
@@ -64,6 +76,12 @@ class CertificateActions(
     val onCheckAccess: () -> Unit = {},
     val onSecretSubmit: (CharArray) -> Unit = {},
     val onSecretCancel: () -> Unit = {},
+    val onRenew: () -> Unit = {},
+    val onReenter: () -> Unit = {},
+    val onUpgrade: () -> Unit = {},
+    val onRemove: () -> Unit = {},
+    val onConfirmRemove: () -> Unit = {},
+    val onCancelRemove: () -> Unit = {},
 ) {
     companion object {
         val None = CertificateActions(onBack = {}, onImport = {}, import = ImportActions.None)
@@ -84,6 +102,11 @@ fun CertificateRoute(onBack: () -> Unit, viewModel: CertificateViewModel = hiltV
     val inImport = state.import != ImportStep.Idle && state.import != ImportStep.Done
     val back = { if (inImport) viewModel.stepBack() else onBack() }
     BackHandler(enabled = inImport, onBack = back)
+    // Each time the screen comes back to the front: look for a lost key, and read the date and the lock screen again.
+    LifecycleResumeEffect(Unit) {
+        viewModel.onResume()
+        onPauseOrDispose {}
+    }
     CertificateScreen(
         state = state,
         actions = CertificateActions(
@@ -92,6 +115,12 @@ fun CertificateRoute(onBack: () -> Unit, viewModel: CertificateViewModel = hiltV
             onCheckAccess = { viewModel.checkAccess() },
             onSecretSubmit = viewModel::submitSecret,
             onSecretCancel = viewModel::cancelSecretEntry,
+            onRenew = viewModel::renew,
+            onReenter = viewModel::startReentry,
+            onUpgrade = { viewModel.upgradeToScreenLock() },
+            onRemove = viewModel::requestRemove,
+            onConfirmRemove = viewModel::confirmRemove,
+            onCancelRemove = viewModel::cancelRemove,
             import = ImportActions(
                 onChooseFile = choose,
                 onPasswordSubmit = viewModel::onPasswordSubmitted,
@@ -127,6 +156,33 @@ fun CertificateScreen(state: CertificateUiState, actions: CertificateActions) {
             onCancel = actions.onSecretCancel,
         )
     }
+    if (state.confirmingRemove) {
+        RemoveDialog(onConfirm = actions.onConfirmRemove, onCancel = actions.onCancelRemove)
+    }
+}
+
+/** Two steps, as the threat model requires: the button asks, this dialog confirms and says what stays (D-18). */
+@Composable
+private fun RemoveDialog(onConfirm: () -> Unit, onCancel: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(stringResource(R.string.certificate_remove_title)) },
+        text = { Text(stringResource(R.string.certificate_remove_body)) },
+        dismissButton = {
+            TextButton(onClick = onCancel, modifier = Modifier.testTag(CertificateTags.REMOVE_KEEP)) {
+                Text(stringResource(R.string.certificate_remove_keep))
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                modifier = Modifier.testTag(CertificateTags.REMOVE_CONFIRM),
+            ) {
+                Text(stringResource(R.string.certificate_remove_action))
+            }
+        },
+    )
 }
 
 @Composable
@@ -166,6 +222,9 @@ private fun Overview(overview: CertificateOverview, state: CertificateUiState, a
             style = MaterialTheme.typography.bodyMedium,
         )
     }
+    val pinDiscarded = (state.access as? AccessMessage.Text)?.id == R.string.certificate_error_pin_discarded
+    val upgradeOffer = state.canUpgrade && !overview.needsReentry
+    // One condition notice, the most pressing first (04-UI-SPEC S3). A discarded PIN is explained by the result below.
     when {
         overview.expired -> Notice(
             NoticeTone.BLOCKING,
@@ -175,16 +234,71 @@ private fun Overview(overview: CertificateOverview, state: CertificateUiState, a
             NoticeTone.BLOCKING,
             stringResource(R.string.certificate_error_not_yet_valid, formatCertificateDate(overview.notAfter)),
         )
+        overview.needsReentry && pinDiscarded -> Unit
         overview.needsReentry -> Notice(NoticeTone.ATTENTION, stringResource(R.string.certificate_error_security_changed))
+        overview.reminderTier != null && overview.daysLeft != null ->
+            Notice(NoticeTone.ATTENTION, reminderText(overview.reminderTier, overview.daysLeft.toInt()))
+        upgradeOffer -> Notice(
+            NoticeTone.ATTENTION,
+            stringResource(
+                if (overview.mode == ProtectionMode.ASK_EACH_TIME) R.string.certificate_notice_upgrade_ask else R.string.certificate_notice_upgrade_pin,
+            ),
+        )
         saved -> Notice(NoticeTone.NEUTRAL, stringResource(R.string.certificate_notice_saved), success = true)
     }
     state.access?.let { AccessNotice(it) }
-    Button(
-        onClick = actions.onCheckAccess,
-        enabled = !state.checking,
-        modifier = Modifier.fillMaxWidth().testTag(CertificateTags.CHECK_ACCESS),
+    LifecycleActions(overview = overview, state = state, actions = actions, upgradeOffer = upgradeOffer)
+}
+
+/** A reminder is a warning at every tier; at 14 and 7 days the urgency is in the words, not in the error colour (D-02). */
+@Composable
+private fun reminderText(tier: Int, daysLeft: Int): String = when {
+    tier <= URGENT_TIER_DAYS && daysLeft == 0 -> stringResource(R.string.certificate_notice_expiring_today)
+    tier <= URGENT_TIER_DAYS -> pluralStringResource(R.plurals.certificate_notice_expiring_urgent, daysLeft, daysLeft)
+    else -> pluralStringResource(R.plurals.certificate_notice_expiring, daysLeft, daysLeft)
+}
+
+private const val URGENT_TIER_DAYS = 14
+
+/**
+ * The actions, shown only when they apply: the primary one is "Comprobar acceso", or "Volver a escribir la
+ * contraseña" when the password is needed again; the others are outlined; removing is last, in the error colour,
+ * and set apart. All are off while something runs.
+ */
+@Composable
+private fun LifecycleActions(overview: CertificateOverview, state: CertificateUiState, actions: CertificateActions, upgradeOffer: Boolean) {
+    val idle = !state.checking
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (overview.needsReentry) {
+            Button(onClick = actions.onReenter, enabled = idle, modifier = Modifier.fillMaxWidth().testTag(CertificateTags.REENTER)) {
+                Text(stringResource(R.string.certificate_reenter_action))
+            }
+        } else {
+            Button(
+                onClick = actions.onCheckAccess,
+                enabled = idle,
+                modifier = Modifier.fillMaxWidth().testTag(CertificateTags.CHECK_ACCESS),
+            ) {
+                Text(stringResource(if (state.checking) R.string.certificate_check_busy else R.string.certificate_check_action))
+            }
+        }
+        if (upgradeOffer) {
+            OutlinedButton(onClick = actions.onUpgrade, enabled = idle, modifier = Modifier.fillMaxWidth().testTag(CertificateTags.UPGRADE)) {
+                Text(stringResource(R.string.certificate_upgrade_action))
+            }
+        }
+        OutlinedButton(onClick = actions.onRenew, enabled = idle, modifier = Modifier.fillMaxWidth().testTag(CertificateTags.RENEW)) {
+            Text(stringResource(R.string.certificate_renew_action))
+        }
+    }
+    Spacer(modifier = Modifier.height(12.dp))
+    TextButton(
+        onClick = actions.onRemove,
+        enabled = idle,
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        modifier = Modifier.fillMaxWidth().testTag(CertificateTags.REMOVE),
     ) {
-        Text(stringResource(if (state.checking) R.string.certificate_check_busy else R.string.certificate_check_action))
+        Text(stringResource(R.string.certificate_remove_action))
     }
 }
 
@@ -216,8 +330,8 @@ private annotation class CertificatePreviews
 private val previewOverview = CertificateOverview(
     holderName = "Test Holder",
     notAfter = Instant.parse("2030-01-15T12:00:00Z"),
-    daysLeft = 45,
-    reminderTier = 60,
+    daysLeft = 400,
+    reminderTier = null,
     expired = false,
     notYetValid = false,
     mode = ProtectionMode.DEVICE_CREDENTIAL,
@@ -229,55 +343,83 @@ private fun ScreenHost(state: CertificateUiState) {
     EasyFactTheme { Surface { CertificateScreen(state = state, actions = CertificateActions.None) } }
 }
 
+private fun populated(overview: CertificateOverview = previewOverview) = CertificateUiState(loaded = true, overview = overview)
+
 @CertificatePreviews
 @Composable
 private fun CertificateEmptyPreview() = ScreenHost(CertificateUiState(loaded = true))
 
 @CertificatePreviews
 @Composable
-private fun CertificateValidPreview() = ScreenHost(CertificateUiState(loaded = true, overview = previewOverview))
+private fun CertificateValidPreview() = ScreenHost(populated())
 
 @CertificatePreviews
 @Composable
-private fun CertificateSavedPreview() = ScreenHost(
-    CertificateUiState(loaded = true, overview = previewOverview, import = ImportStep.Done),
-)
+private fun CertificateSavedPreview() = ScreenHost(populated().copy(import = ImportStep.Done))
 
 @CertificatePreviews
 @Composable
-private fun CertificateLastDayPreview() = ScreenHost(
-    CertificateUiState(loaded = true, overview = previewOverview.copy(daysLeft = 0, reminderTier = 7)),
-)
+private fun CertificateFortyFiveDaysPreview() = ScreenHost(populated(previewOverview.copy(daysLeft = 45, reminderTier = 60)))
+
+@CertificatePreviews
+@Composable
+private fun CertificateSevenDaysPreview() = ScreenHost(populated(previewOverview.copy(daysLeft = 7, reminderTier = 7)))
+
+@CertificatePreviews
+@Composable
+private fun CertificateLastDayPreview() = ScreenHost(populated(previewOverview.copy(daysLeft = 0, reminderTier = 7)))
 
 @CertificatePreviews
 @Composable
 private fun CertificateExpiredPreview() = ScreenHost(
-    CertificateUiState(
-        loaded = true,
-        overview = previewOverview.copy(daysLeft = null, reminderTier = null, expired = true, notAfter = Instant.parse("2026-01-15T12:00:00Z")),
-    ),
+    populated(previewOverview.copy(daysLeft = null, expired = true, notAfter = Instant.parse("2026-01-15T12:00:00Z"))),
 )
 
 @CertificatePreviews
 @Composable
-private fun CertificateNotYetValidPreview() = ScreenHost(
-    CertificateUiState(
-        loaded = true,
-        overview = previewOverview.copy(daysLeft = null, reminderTier = null, notYetValid = true),
-    ),
+private fun CertificateNotYetValidPreview() = ScreenHost(populated(previewOverview.copy(daysLeft = null, notYetValid = true)))
+
+@CertificatePreviews
+@Composable
+private fun CertificateNeedsPasswordPreview() = ScreenHost(populated(previewOverview.copy(mode = null, needsReentry = true)))
+
+@CertificatePreviews
+@Composable
+private fun CertificatePinDiscardedPreview() = ScreenHost(
+    populated(previewOverview.copy(mode = null, needsReentry = true))
+        .copy(access = AccessMessage.Text(R.string.certificate_error_pin_discarded)),
 )
 
 @CertificatePreviews
 @Composable
-private fun CertificateNeedsPasswordPreview() = ScreenHost(
-    CertificateUiState(
-        loaded = true,
-        overview = previewOverview.copy(mode = null, needsReentry = true),
-    ),
+private fun CertificateUpgradeOfferedPreview() = ScreenHost(
+    populated(previewOverview.copy(mode = ProtectionMode.APP_PIN)).copy(canUpgrade = true),
 )
 
 @CertificatePreviews
 @Composable
-private fun CertificatePinProtectedPreview() = ScreenHost(
-    CertificateUiState(loaded = true, overview = previewOverview.copy(mode = ProtectionMode.APP_PIN, daysLeft = 1)),
+private fun CertificateUpgradeOfferedAskPreview() = ScreenHost(
+    populated(previewOverview.copy(mode = ProtectionMode.ASK_EACH_TIME)).copy(canUpgrade = true),
 )
+
+@CertificatePreviews
+@Composable
+private fun CertificateCheckingPreview() = ScreenHost(populated().copy(checking = true))
+
+@CertificatePreviews
+@Composable
+private fun CertificateAccessOkPreview() = ScreenHost(populated().copy(access = AccessMessage.Success()))
+
+@CertificatePreviews
+@Composable
+private fun CertificateAccessFailedPreview() = ScreenHost(
+    populated().copy(access = AccessMessage.Text(R.string.certificate_error_prompt_cancelled)),
+)
+
+@CertificatePreviews
+@Composable
+private fun CertificateRemoveConfirmationPreview() = ScreenHost(populated().copy(confirmingRemove = true))
+
+@CertificatePreviews
+@Composable
+private fun CertificatePinProtectedPreview() = ScreenHost(populated(previewOverview.copy(mode = ProtectionMode.APP_PIN, daysLeft = 1, reminderTier = 7)))

@@ -41,7 +41,31 @@
     <string name="certificate_check_ok">Todo en orden: su certificado se abrió correctamente.</string>
     <string name="certificate_check_action">Comprobar acceso</string>
     <string name="certificate_check_busy">Comprobando…</string>
+    <string name="certificate_renew_action">Renovar certificado</string>
+    <string name="certificate_remove_action">Quitar certificado</string>
+    <string name="certificate_upgrade_action">Usar el bloqueo de pantalla del teléfono</string>
+    <string name="certificate_reenter_action">Volver a escribir la contraseña</string>
     <string name="certificate_upgrade_done">Listo: ahora su certificado se abre con el bloqueo de pantalla del teléfono.</string>
+
+    <!-- Expiry reminders: a warning at 60, 30, 14 and 7 days, urgent in its words and never in the error colour (D-02, D-16) -->
+    <plurals name="certificate_notice_expiring">
+        <item quantity="one">Su certificado vence en %1$d día. Solicite uno nuevo a su proveedor con tiempo.</item>
+        <item quantity="many">Su certificado vence en %1$d días. Solicite uno nuevo a su proveedor con tiempo.</item>
+        <item quantity="other">Su certificado vence en %1$d días. Solicite uno nuevo a su proveedor con tiempo.</item>
+    </plurals>
+    <plurals name="certificate_notice_expiring_urgent">
+        <item quantity="one">Su certificado vence en %1$d día. Solicite uno nuevo a su proveedor con tiempo. Sin certificado vigente no podrá emitir facturas.</item>
+        <item quantity="many">Su certificado vence en %1$d días. Solicite uno nuevo a su proveedor con tiempo. Sin certificado vigente no podrá emitir facturas.</item>
+        <item quantity="other">Su certificado vence en %1$d días. Solicite uno nuevo a su proveedor con tiempo. Sin certificado vigente no podrá emitir facturas.</item>
+    </plurals>
+    <string name="certificate_notice_expiring_today">Su certificado vence hoy. Solicite uno nuevo a su proveedor. Sin certificado vigente no podrá emitir facturas.</string>
+    <string name="certificate_notice_upgrade_pin">Ahora su teléfono tiene bloqueo de pantalla: puede usarlo, con su huella, su rostro o el PIN del teléfono, en lugar del PIN de la aplicación.</string>
+    <string name="certificate_notice_upgrade_ask">Ahora su teléfono tiene bloqueo de pantalla: puede usarlo, con su huella, su rostro o el PIN del teléfono, en lugar de escribir la contraseña cada vez.</string>
+
+    <!-- Remove confirmation (D-18) -->
+    <string name="certificate_remove_title">¿Quitar el certificado?</string>
+    <string name="certificate_remove_body">No podrá emitir facturas hasta que importe un certificado otra vez. Sus datos de emisor y su numeración se conservan.</string>
+    <string name="certificate_remove_keep">Conservar certificado</string>
 
     <!-- Entry of the PIN or the password (SecretEntry dialog) -->
     <string name="secret_entry_title_pin">Escriba su PIN</string>
@@ -57,8 +81,11 @@
     <string name="import_pick_title">Elija el archivo</string>
     <string name="import_pick_instruction">Elija el archivo de su certificado. Termina en .p12.</string>
     <string name="import_pick_action">Elegir archivo</string>
+    <string name="import_renew_note">Este certificado reemplazará al actual cuando todo esté correcto.</string>
     <string name="import_password_title">Escriba la contraseña</string>
     <string name="import_password_instruction">El archivo está protegido con la contraseña que le dio su proveedor.</string>
+    <string name="reenter_password_instruction">Escriba otra vez la contraseña que le dio su proveedor. Su archivo sigue guardado.</string>
+    <string name="reenter_cancel">Volver sin cambios</string>
     <string name="import_password_label">Contraseña del certificado</string>
     <string name="import_password_help">La que le dio su proveedor.</string>
     <string name="import_password_action">Abrir certificado</string>
