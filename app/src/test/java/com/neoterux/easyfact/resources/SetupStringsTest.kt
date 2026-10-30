@@ -203,7 +203,7 @@ internal fun isStringsFile(name: String): Boolean =
  * document order, then duplicate names in order of first appearance.
  *
  * `strings.xml` is read for the duplicate check only. Every other file must declare `tools:locale="es"` and
- * hold no blank string and no `catalogue_` key.
+ * hold no blank string and no `catalogue_` key. `<plurals>` are judged after the strings (see [pluralProblems]).
  */
 internal fun problems(files: Map<String, ByteArray>): List<String> {
     val found = mutableListOf<String>()
@@ -226,6 +226,45 @@ internal fun problems(files: Map<String, ByteArray>): List<String> {
     }
     for ((stringName, count) in counts) {
         if (count > 1) found += "DUPLICATE $stringName"
+    }
+    found += pluralProblems(files)
+    return found
+}
+
+/** The quantities Spanish needs: CLDR gives it `one`, `many` and `other`, and Android lint asks for all three. */
+private val SPANISH_QUANTITIES = listOf("one", "many", "other")
+
+/**
+ * Problems in `<plurals>` elements, which are a separate resource type from `<string>`: a blank item, a missing
+ * Spanish quantity (feature files only), and a plural name defined twice anywhere. A plural may share a name with a
+ * string. `strings.xml` is read for the duplicate check only, as for strings.
+ */
+private fun pluralProblems(files: Map<String, ByteArray>): List<String> {
+    val found = mutableListOf<String>()
+    val counts = LinkedHashMap<String, Int>()
+    for (name in files.keys.sorted()) {
+        val judged = name != "strings.xml"
+        val plurals = parse(files.getValue(name)).getElementsByTagName("plurals")
+        for (index in 0 until plurals.length) {
+            val plural = plurals.item(index) as Element
+            val pluralName = plural.getAttribute("name")
+            counts[pluralName] = (counts[pluralName] ?: 0) + 1
+            if (!judged) continue
+            val quantities = mutableSetOf<String>()
+            val items = plural.getElementsByTagName("item")
+            for (itemIndex in 0 until items.length) {
+                val item = items.item(itemIndex) as Element
+                val quantity = item.getAttribute("quantity")
+                quantities += quantity
+                if (item.textContent.isBlank()) found += "BLANK $name:$pluralName/$quantity"
+            }
+            for (required in SPANISH_QUANTITIES) {
+                if (required !in quantities) found += "MISSING QUANTITY $name:$pluralName/$required"
+            }
+        }
+    }
+    for ((pluralName, count) in counts) {
+        if (count > 1) found += "DUPLICATE plurals $pluralName"
     }
     return found
 }
