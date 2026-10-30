@@ -17,12 +17,17 @@
 
 package com.neoterux.easyfact.testing
 
+import org.bouncycastle.asn1.ASN1Encodable
 import org.bouncycastle.asn1.ASN1ObjectIdentifier
 import org.bouncycastle.asn1.DERPrintableString
+import org.bouncycastle.asn1.DERSequence
 import org.bouncycastle.asn1.DERUTF8String
 import org.bouncycastle.asn1.x500.X500Name
 import org.bouncycastle.asn1.x500.X500NameBuilder
 import org.bouncycastle.asn1.x500.style.BCStyle
+import org.bouncycastle.asn1.x509.Extension
+import org.bouncycastle.asn1.x509.GeneralName
+import org.bouncycastle.asn1.x509.GeneralNames
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
@@ -66,6 +71,52 @@ enum class IssuerShape {
  */
 enum class Pkcs12Encoding { LEGACY_PBE, MODERN_AES }
 
+/**
+ * Where a synthetic signing certificate carries an identification number. Real certificate
+ * authorities disagree about the location and nothing authoritative documents it (research A1), so
+ * the matcher must not depend on one; each variant here is a placement it has to cope with. The
+ * extension variants use OIDs under the documentation arc of RFC 5612 (see
+ * [SyntheticCertificates.EXTENSION_TEXT_OID] and [SyntheticCertificates.EXTENSION_NESTED_OID]),
+ * never an OID that belongs to a real authority.
+ */
+enum class RucPlacement {
+    /** The subject carries a `serialNumber` attribute (OID 2.5.4.5) holding a `PrintableString`. */
+    SUBJECT_SERIAL_NUMBER,
+
+    /** The subject common name is `<holder> RUC <number>`. */
+    SUBJECT_COMMON_NAME_TEXT,
+
+    /** A non-critical extension whose value is a `UTF8String` `RUC:<number>`. */
+    EXTENSION_UTF8,
+
+    /** A non-critical extension whose value is a `PrintableString` `RUC:<number>`. */
+    EXTENSION_PRINTABLE,
+
+    /** A non-critical extension whose value is a SEQUENCE of an OID and a SEQUENCE holding a `UTF8String`. */
+    EXTENSION_NESTED_SEQUENCE,
+
+    /** A subject alternative name of type `directoryName` holding a `serialNumber` attribute. */
+    SUBJECT_ALT_NAME_DIRECTORY,
+
+    /** No identification number anywhere. */
+    NONE,
+}
+
+/** The `keyUsage` extension a synthetic signing certificate carries. */
+enum class KeyUsageSpec {
+    /** No `keyUsage` extension at all. */
+    ABSENT,
+
+    /** `digitalSignature` only. */
+    DIGITAL_SIGNATURE,
+
+    /** `nonRepudiation` (content commitment) only. */
+    NON_REPUDIATION,
+
+    /** `keyEncipherment` only: a certificate that must not be used to sign. */
+    KEY_ENCIPHERMENT_ONLY,
+}
+
 /** A freshly minted key pair and its self-signed certificate. Held in memory only. */
 class SyntheticIdentity(val privateKey: PrivateKey, val certificate: X509Certificate)
 
@@ -87,6 +138,13 @@ object SyntheticCertificates {
     private const val ORGANIZATION_IDENTIFIER_OID = "2.5.4.97"
     private const val ORGANIZATION_IDENTIFIER_VALUE = "VATES-A00000000"
     private const val RSA_KEY_BITS = 2048
+    private const val SERIAL_BITS = 62
+
+    /** Synthetic extension carrying a text value; under the RFC 5612 documentation arc, never a real authority's OID. */
+    const val EXTENSION_TEXT_OID: String = "1.3.6.1.4.1.32473.1"
+
+    /** Synthetic extension carrying a nested SEQUENCE; under the RFC 5612 documentation arc. */
+    const val EXTENSION_NESTED_OID: String = "1.3.6.1.4.1.32473.2"
 
     private const val KEY_PROTECTION = "keystore.pkcs12.keyProtectionAlgorithm"
     private const val CERT_PROTECTION = "keystore.pkcs12.certProtectionAlgorithm"
@@ -134,6 +192,81 @@ object SyntheticCertificates {
     ): SyntheticIdentity {
         val keyPair = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp256r1")) }.generateKeyPair()
         return selfSigned(keyPair, "SHA256withECDSA", IssuerShape.PLAIN, notBefore, notAfter)
+    }
+
+    /**
+     * A new RSA-2048 identity whose certificate carries [ruc] in the place [placement] names, valid
+     * from [notBefore] to [notAfter]. The subject is `C=EC, CN=<holderName>` plus the number; the
+     * issuer is the synthetic CA name of [IssuerShape.PLAIN]. [ruc] may be any digit string a test
+     * wants the certificate to carry, valid or not; it must be non-null unless [placement] is
+     * [RucPlacement.NONE]. Each identity gets a random serial, so several can share one store.
+     *
+     * [keyUsage] is accepted here and wired in a later step.
+     */
+    fun signingIdentity(
+        holderName: String,
+        ruc: String?,
+        placement: RucPlacement,
+        notBefore: Instant,
+        notAfter: Instant,
+        keyUsage: KeyUsageSpec = KeyUsageSpec.ABSENT,
+        random: SecureRandom? = null,
+    ): SyntheticIdentity {
+        require(placement == RucPlacement.NONE || ruc != null) { "placement $placement needs a number" }
+        val generator = KeyPairGenerator.getInstance("RSA")
+        if (random == null) generator.initialize(RSA_KEY_BITS) else generator.initialize(RSA_KEY_BITS, random)
+        val keyPair = generator.generateKeyPair()
+        val serial = BigInteger(SERIAL_BITS, random ?: SecureRandom()).add(BigInteger.ONE)
+        val subject = subjectName(holderName, ruc, placement)
+        val builder = JcaX509v3CertificateBuilder(
+            issuerName(IssuerShape.PLAIN),
+            serial,
+            Date.from(notBefore),
+            Date.from(notAfter),
+            subject,
+            keyPair.public,
+        )
+        if (ruc != null) addRucExtension(builder, ruc, placement)
+        val holder = builder.build(JcaContentSignerBuilder("SHA256withRSA").build(keyPair.private))
+        return SyntheticIdentity(keyPair.private, JcaX509CertificateConverter().getCertificate(holder))
+    }
+
+    private fun subjectName(holderName: String, ruc: String?, placement: RucPlacement): X500Name {
+        val builder = X500NameBuilder(BCStyle.INSTANCE).addRDN(BCStyle.C, "EC")
+        when (placement) {
+            RucPlacement.SUBJECT_COMMON_NAME_TEXT -> builder.addRDN(BCStyle.CN, "$holderName RUC $ruc")
+            else -> builder.addRDN(BCStyle.CN, holderName)
+        }
+        if (placement == RucPlacement.SUBJECT_SERIAL_NUMBER) builder.addRDN(BCStyle.SERIALNUMBER, DERPrintableString(ruc))
+        return builder.build()
+    }
+
+    private fun addRucExtension(builder: JcaX509v3CertificateBuilder, ruc: String, placement: RucPlacement) {
+        when (placement) {
+            RucPlacement.EXTENSION_UTF8 ->
+                builder.addExtension(ASN1ObjectIdentifier(EXTENSION_TEXT_OID), false, DERUTF8String("RUC:$ruc"))
+            RucPlacement.EXTENSION_PRINTABLE ->
+                builder.addExtension(ASN1ObjectIdentifier(EXTENSION_TEXT_OID), false, DERPrintableString("RUC:$ruc"))
+            RucPlacement.EXTENSION_NESTED_SEQUENCE -> builder.addExtension(
+                ASN1ObjectIdentifier(EXTENSION_NESTED_OID),
+                false,
+                DERSequence(
+                    arrayOf<ASN1Encodable>(
+                        ASN1ObjectIdentifier(EXTENSION_TEXT_OID),
+                        DERSequence(DERUTF8String(ruc)),
+                    ),
+                ),
+            )
+            RucPlacement.SUBJECT_ALT_NAME_DIRECTORY -> {
+                val directory = X500NameBuilder(BCStyle.INSTANCE).addRDN(BCStyle.SERIALNUMBER, DERPrintableString(ruc)).build()
+                builder.addExtension(
+                    Extension.subjectAlternativeName,
+                    false,
+                    GeneralNames(GeneralName(GeneralName.directoryName, directory)),
+                )
+            }
+            RucPlacement.SUBJECT_SERIAL_NUMBER, RucPlacement.SUBJECT_COMMON_NAME_TEXT, RucPlacement.NONE -> Unit
+        }
     }
 
     private fun selfSigned(
