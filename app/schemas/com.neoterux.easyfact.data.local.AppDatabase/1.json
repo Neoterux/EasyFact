@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "dbe4494dc24902f78ec877af08fbbf9a",
+    "identityHash": "d7263ecf69ff700bbc596a2153517bea",
     "entities": [
       {
         "tableName": "app_settings",
@@ -27,11 +27,438 @@
             "id"
           ]
         }
+      },
+      {
+        "tableName": "issuer_profile",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `ruc` TEXT NOT NULL, `legal_name` TEXT NOT NULL, `trade_name` TEXT, `head_office_address` TEXT NOT NULL, `establishment` TEXT NOT NULL, `emission_point` TEXT NOT NULL, `accounting_required` INTEGER NOT NULL, `special_taxpayer_number` TEXT, `rimpe_legend` TEXT NOT NULL, `withholding_agent_number` TEXT, `provider_ruc` TEXT, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ruc",
+            "columnName": "ruc",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "legalName",
+            "columnName": "legal_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tradeName",
+            "columnName": "trade_name",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "headOfficeAddress",
+            "columnName": "head_office_address",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "establishment",
+            "columnName": "establishment",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "emissionPoint",
+            "columnName": "emission_point",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "accountingRequired",
+            "columnName": "accounting_required",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "specialTaxpayerNumber",
+            "columnName": "special_taxpayer_number",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "rimpeLegend",
+            "columnName": "rimpe_legend",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "withholdingAgentNumber",
+            "columnName": "withholding_agent_number",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "providerRuc",
+            "columnName": "provider_ruc",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updated_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "certificate_vault",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `file_name` TEXT NOT NULL, `file_generation` INTEGER NOT NULL, `key_generation` INTEGER NOT NULL, `protection_mode` TEXT NOT NULL, `inner_key_alias` TEXT, `outer_key_alias` TEXT, `wrapped_password` BLOB, `inner_iv` BLOB, `outer_iv` BLOB, `pin_salt` BLOB, `pin_iterations` INTEGER, `pin_failed_attempts` INTEGER NOT NULL DEFAULT 0, `pin_last_failure_at` INTEGER, `needs_reentry` INTEGER NOT NULL DEFAULT 0, `entry_alias` TEXT NOT NULL, `holder_name` TEXT NOT NULL, `ruc_candidates` TEXT NOT NULL, `not_before` INTEGER NOT NULL, `not_after` INTEGER NOT NULL, `imported_at` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fileName",
+            "columnName": "file_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fileGeneration",
+            "columnName": "file_generation",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "keyGeneration",
+            "columnName": "key_generation",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "protectionMode",
+            "columnName": "protection_mode",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "innerKeyAlias",
+            "columnName": "inner_key_alias",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "outerKeyAlias",
+            "columnName": "outer_key_alias",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "wrappedPassword",
+            "columnName": "wrapped_password",
+            "affinity": "BLOB"
+          },
+          {
+            "fieldPath": "innerIv",
+            "columnName": "inner_iv",
+            "affinity": "BLOB"
+          },
+          {
+            "fieldPath": "outerIv",
+            "columnName": "outer_iv",
+            "affinity": "BLOB"
+          },
+          {
+            "fieldPath": "pinSalt",
+            "columnName": "pin_salt",
+            "affinity": "BLOB"
+          },
+          {
+            "fieldPath": "pinIterations",
+            "columnName": "pin_iterations",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "pinFailedAttempts",
+            "columnName": "pin_failed_attempts",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "pinLastFailureAt",
+            "columnName": "pin_last_failure_at",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "needsReentry",
+            "columnName": "needs_reentry",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "entryAlias",
+            "columnName": "entry_alias",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "holderName",
+            "columnName": "holder_name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rucCandidates",
+            "columnName": "ruc_candidates",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "notBefore",
+            "columnName": "not_before",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "notAfter",
+            "columnName": "not_after",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "importedAt",
+            "columnName": "imported_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "sequence_counter",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`environment_code` TEXT NOT NULL, `document_type` TEXT NOT NULL, `establishment` TEXT NOT NULL, `emission_point` TEXT NOT NULL, `last_used` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`environment_code`, `document_type`, `establishment`, `emission_point`))",
+        "fields": [
+          {
+            "fieldPath": "environmentCode",
+            "columnName": "environment_code",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "documentType",
+            "columnName": "document_type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "establishment",
+            "columnName": "establishment",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "emissionPoint",
+            "columnName": "emission_point",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastUsed",
+            "columnName": "last_used",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updated_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "environment_code",
+            "document_type",
+            "establishment",
+            "emission_point"
+          ]
+        }
+      },
+      {
+        "tableName": "sequence_ledger",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `environment_code` TEXT NOT NULL, `document_type` TEXT NOT NULL, `establishment` TEXT NOT NULL, `emission_point` TEXT NOT NULL, `sequential` INTEGER NOT NULL, `allocated_at` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "environmentCode",
+            "columnName": "environment_code",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "documentType",
+            "columnName": "document_type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "establishment",
+            "columnName": "establishment",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "emissionPoint",
+            "columnName": "emission_point",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sequential",
+            "columnName": "sequential",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "allocatedAt",
+            "columnName": "allocated_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_sequence_ledger_environment_code_document_type_establishment_emission_point_sequential",
+            "unique": true,
+            "columnNames": [
+              "environment_code",
+              "document_type",
+              "establishment",
+              "emission_point",
+              "sequential"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_sequence_ledger_environment_code_document_type_establishment_emission_point_sequential` ON `${TABLE_NAME}` (`environment_code`, `document_type`, `establishment`, `emission_point`, `sequential`)"
+          }
+        ]
+      },
+      {
+        "tableName": "counter_adjustment",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `environment_code` TEXT NOT NULL, `document_type` TEXT NOT NULL, `establishment` TEXT NOT NULL, `emission_point` TEXT NOT NULL, `kind` TEXT NOT NULL, `before_last_used` INTEGER, `after_last_used` INTEGER NOT NULL, `at` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "environmentCode",
+            "columnName": "environment_code",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "documentType",
+            "columnName": "document_type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "establishment",
+            "columnName": "establishment",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "emissionPoint",
+            "columnName": "emission_point",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kind",
+            "columnName": "kind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "beforeLastUsed",
+            "columnName": "before_last_used",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "afterLastUsed",
+            "columnName": "after_last_used",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "at",
+            "columnName": "at",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "setup_ack",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`item` TEXT NOT NULL, `acknowledged_at` INTEGER NOT NULL, PRIMARY KEY(`item`))",
+        "fields": [
+          {
+            "fieldPath": "item",
+            "columnName": "item",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "acknowledgedAt",
+            "columnName": "acknowledged_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "item"
+          ]
+        }
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'dbe4494dc24902f78ec877af08fbbf9a')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'd7263ecf69ff700bbc596a2153517bea')"
     ]
   }
 }

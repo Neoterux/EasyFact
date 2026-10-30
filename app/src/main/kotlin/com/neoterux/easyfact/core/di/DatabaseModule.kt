@@ -18,12 +18,13 @@
 package com.neoterux.easyfact.core.di
 
 import android.content.Context
-import androidx.room3.Room
-import androidx.room3.RoomDatabase
-import androidx.sqlite.SQLiteConnection
-import androidx.sqlite.execSQL
 import com.neoterux.easyfact.data.local.AppDatabase
+import com.neoterux.easyfact.data.local.buildAppDatabase
+import com.neoterux.easyfact.data.local.issuer.IssuerProfileDao
+import com.neoterux.easyfact.data.local.sequence.SequenceDao
 import com.neoterux.easyfact.data.local.settings.AppSettingsDao
+import com.neoterux.easyfact.data.local.setup.SetupAckDao
+import com.neoterux.easyfact.data.local.vault.CertificateVaultDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -33,12 +34,10 @@ import java.io.File
 import javax.inject.Singleton
 
 /**
- * Provides the Room database.
+ * Provides the Room database and its DAOs.
  *
- * The file lives at an absolute path inside the app's no-backup files directory, which the platform excludes from backup
- * regardless of the backup rule files. The journal is TRUNCATE (one writer, one connection: ample for a
- * few writes a month) and `synchronous` is FULL, so a committed counter survives power loss. There is
- * deliberately no destructive-migration fallback: it would silently erase the invoice counters.
+ * The configuration itself (absolute no-backup path, TRUNCATE journal, `synchronous` FULL, no
+ * destructive-migration fallback) lives in [buildAppDatabase], so the device test exercises the shipped one.
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -49,20 +48,20 @@ object DatabaseModule {
     @Provides
     @Singleton
     fun database(@ApplicationContext context: Context): AppDatabase =
-        Room.databaseBuilder<AppDatabase>(
-            context,
-            File(context.noBackupFilesDir, DATABASE_FILE).absolutePath,
-        )
-            .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
-            .addCallback(
-                object : RoomDatabase.Callback() {
-                    override suspend fun onOpen(connection: SQLiteConnection) {
-                        connection.execSQL("PRAGMA synchronous = FULL")
-                    }
-                },
-            )
-            .build()
+        buildAppDatabase(context, File(context.noBackupFilesDir, DATABASE_FILE))
 
     @Provides
     fun appSettingsDao(database: AppDatabase): AppSettingsDao = database.appSettingsDao()
+
+    @Provides
+    fun issuerProfileDao(database: AppDatabase): IssuerProfileDao = database.issuerProfileDao()
+
+    @Provides
+    fun certificateVaultDao(database: AppDatabase): CertificateVaultDao = database.certificateVaultDao()
+
+    @Provides
+    fun sequenceDao(database: AppDatabase): SequenceDao = database.sequenceDao()
+
+    @Provides
+    fun setupAckDao(database: AppDatabase): SetupAckDao = database.setupAckDao()
 }

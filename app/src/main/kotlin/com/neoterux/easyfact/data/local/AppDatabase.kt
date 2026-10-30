@@ -19,15 +19,46 @@ package com.neoterux.easyfact.data.local
 
 import androidx.room3.Database
 import androidx.room3.RoomDatabase
+import com.neoterux.easyfact.data.local.issuer.IssuerProfileDao
+import com.neoterux.easyfact.data.local.issuer.IssuerProfileEntity
+import com.neoterux.easyfact.data.local.sequence.CounterAdjustmentEntity
+import com.neoterux.easyfact.data.local.sequence.SequenceCounterEntity
+import com.neoterux.easyfact.data.local.sequence.SequenceDao
+import com.neoterux.easyfact.data.local.sequence.SequenceLedgerEntity
 import com.neoterux.easyfact.data.local.settings.AppSettingsDao
 import com.neoterux.easyfact.data.local.settings.AppSettingsEntity
+import com.neoterux.easyfact.data.local.setup.SetupAckDao
+import com.neoterux.easyfact.data.local.setup.SetupAckEntity
+import com.neoterux.easyfact.data.local.vault.CertificateVaultDao
+import com.neoterux.easyfact.data.local.vault.CertificateVaultEntity
 
 /**
- * The application database. The version stays at 1 until the first release; the schema is completed
- * table by table before then, and the exported schema JSON is tracked under `app/schemas`.
+ * The application database, schema version 1 and complete for the whole of phase 4: no later phase 4 plan
+ * adds an entity. The version stays at 1 until the first release, and the exported schema JSON is tracked
+ * under `app/schemas`.
  */
-@Database(entities = [AppSettingsEntity::class], version = 1, exportSchema = true)
+@Database(
+    entities = [
+        AppSettingsEntity::class,
+        IssuerProfileEntity::class,
+        CertificateVaultEntity::class,
+        SequenceCounterEntity::class,
+        SequenceLedgerEntity::class,
+        CounterAdjustmentEntity::class,
+        SetupAckEntity::class,
+    ],
+    version = 1,
+    exportSchema = true,
+)
 abstract class AppDatabase : RoomDatabase() {
 
     abstract fun appSettingsDao(): AppSettingsDao
+
+    abstract fun issuerProfileDao(): IssuerProfileDao
+
+    abstract fun certificateVaultDao(): CertificateVaultDao
+
+    abstract fun sequenceDao(): SequenceDao
+
+    abstract fun setupAckDao(): SetupAckDao
 }
