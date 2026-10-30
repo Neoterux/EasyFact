@@ -20,11 +20,15 @@ import com.neoterux.easyfact.invoicing.result.Outcome
 import com.neoterux.easyfact.invoicing.signing.SigningIdentity
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.security.PrivateKey
 import java.security.UnrecoverableKeyException
 import java.security.cert.X509Certificate
+import java.security.interfaces.RSAPrivateKey
+import java.security.interfaces.RSAPublicKey
 import java.time.Clock
+import java.time.Instant
 import java.util.Collections
 import javax.security.auth.x500.X500Principal
 
@@ -44,9 +48,28 @@ object CertificateInspector {
     const val MAX_STORE_BYTES: Int = 1_048_576
 
     /**
-     * Every entry of [store] that holds a private key, as a [CertificateCandidate].
+     * The entries of [store] that may sign, ordered for display; or the one reason none may.
      *
-     * [issuerRuc] and [clock] are accepted already: the entry filter of decision D-14 uses them.
+     * This is decision D-14 (SETUP-06) applied to every entry the store lists, never to a presumed
+     * first one. An entry survives three stages in turn:
+     *
+     *  1. **Key.** It is a key entry whose private key is RSA, whose certificate's public key is
+     *     RSA with a 2048-bit modulus (AGENTS.md section 6.2: the signer refuses any other size),
+     *     and whose `keyUsage` is absent or allows `digitalSignature` or `nonRepudiation`.
+     *     Certificate-only entries, which a store commonly holds for the authority's chain, are not
+     *     keys and never count as a failure of this stage.
+     *  2. **Validity.** [clock] now lies in `[notBefore, notAfter)`.
+     *  3. **RUC.** When [issuerRuc] is known the certificate carries it ([RucInCertificate]); when it
+     *     is `null` (a certificate imported before the issuer form, D-04) the stage is skipped.
+     *
+     * When nothing survives, the error names the first stage that emptied the set, so the reason is
+     * always the earliest one the user can act on: [CertificateError.NoUsableKey], then
+     * [CertificateError.Expired] or [CertificateError.NotYetValid], then
+     * [CertificateError.RucMismatch]. If the validity stage is what emptied the set and entries
+     * failed it both ways, [CertificateError.Expired] is reported.
+     *
+     * With exactly one survivor the caller may use it without asking; with several they are ordered
+     * by holder name, then by latest `notAfter` first, then by alias for a stable result.
      */
     fun inspect(
         store: ByteArray,
@@ -59,13 +82,23 @@ object CertificateInspector {
             is Outcome.Err -> return opened
         }
         return try {
-            val candidates = ArrayList<CertificateCandidate>()
+            val now = clock.instant()
+            val keys = ArrayList<CertificateCandidate>()
             for (alias in Collections.list(keyStore.aliases())) {
                 if (!keyStore.isKeyEntry(alias)) continue
                 val certificate = keyStore.getCertificate(alias) as? X509Certificate ?: continue
-                candidates.add(candidateOf(alias, certificate))
+                if (!canSign(keyStore, alias, password, certificate)) continue
+                keys.add(candidateOf(alias, certificate))
             }
-            Outcome.Ok(candidates)
+            if (keys.isEmpty()) return Outcome.Err(CertificateError.NoUsableKey)
+
+            val current = keys.filter { !now.isBefore(it.notBefore) && now.isBefore(it.notAfter) }
+            if (current.isEmpty()) return Outcome.Err(validityError(keys, now))
+
+            val survivors = if (issuerRuc == null) current else current.filter { issuerRuc in it.rucCandidates }
+            if (survivors.isEmpty()) return Outcome.Err(CertificateError.RucMismatch)
+
+            Outcome.Ok(survivors.sortedWith(DISPLAY_ORDER))
         } catch (_: Exception) {
             Outcome.Err(CertificateError.UnsupportedFormat)
         }
@@ -107,6 +140,28 @@ object CertificateInspector {
         } catch (e: Exception) {
             Outcome.Err(Pkcs12FailureClassifier.classify(e, store))
         }
+    }
+
+    /** Stage 1: an RSA-2048 private key whose certificate allows signing. A key that cannot be read does not qualify. */
+    private fun canSign(keyStore: KeyStore, alias: String, password: CharArray, certificate: X509Certificate): Boolean {
+        val publicKey = certificate.publicKey as? RSAPublicKey ?: return false
+        if (publicKey.modulus.bitLength() != REQUIRED_KEY_BITS) return false
+        val usage = certificate.keyUsage
+        if (usage != null && !usage.getOrElse(DIGITAL_SIGNATURE_BIT) { false } && !usage.getOrElse(NON_REPUDIATION_BIT) { false }) {
+            return false
+        }
+        return try {
+            keyStore.getKey(alias, password) is RSAPrivateKey
+        } catch (_: GeneralSecurityException) {
+            false
+        }
+    }
+
+    /** Why every usable key fell at the validity stage: expired if any did, else not yet valid. */
+    private fun validityError(keys: List<CertificateCandidate>, now: Instant): CertificateError {
+        val expired = keys.filter { !now.isBefore(it.notAfter) }
+        if (expired.isNotEmpty()) return CertificateError.Expired(expired.maxOf { it.notAfter })
+        return CertificateError.NotYetValid(keys.minOf { it.notBefore })
     }
 
     private fun candidateOf(alias: String, certificate: X509Certificate): CertificateCandidate = CertificateCandidate(
@@ -186,6 +241,14 @@ object CertificateInspector {
 
     private fun Char.isHexDigit(): Boolean = this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'
 
+    private val DISPLAY_ORDER: Comparator<CertificateCandidate> =
+        compareBy<CertificateCandidate> { it.holderName }
+            .thenByDescending { it.notAfter }
+            .thenBy { it.entryAlias }
+
+    private const val REQUIRED_KEY_BITS = 2048
+    private const val DIGITAL_SIGNATURE_BIT = 0
+    private const val NON_REPUDIATION_BIT = 1
     private const val HEX_RADIX = 16
     private const val HEX_ESCAPE_LENGTH = 3
 }
