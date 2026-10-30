@@ -22,7 +22,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.neoterux.easyfact.R
 import com.neoterux.easyfact.data.repository.EnvironmentRepository
+import com.neoterux.easyfact.data.repository.IssuerRepository
 import com.neoterux.easyfact.invoicing.mapping.Environment
+import com.neoterux.easyfact.invoicing.setup.IssuerReadiness
 import com.neoterux.easyfact.shared.environment.EnvironmentLabels
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -61,10 +63,14 @@ data class SetupHubUiState(
 @HiltViewModel
 class SetupHubViewModel internal constructor(
     activeEnvironment: Flow<Environment>,
+    issuerReadiness: Flow<IssuerReadiness>,
 ) : ViewModel() {
 
     @Inject
-    constructor(environmentRepository: EnvironmentRepository) : this(environmentRepository.activeEnvironment)
+    constructor(
+        environmentRepository: EnvironmentRepository,
+        issuerRepository: IssuerRepository,
+    ) : this(environmentRepository.activeEnvironment, issuerRepository.observeReadiness())
 
     val uiState: StateFlow<SetupHubUiState> = activeEnvironment
         .map { environment ->

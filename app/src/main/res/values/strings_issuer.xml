@@ -1,0 +1,7 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
+    <!-- Issuer profile strings (SETUP-01..04). Spanish (Ecuador), "usted" register. -->
+    <string name="setup_row_issuer">Emisor</string>
+    <string name="issuer_status_complete">Completo</string>
+    <string name="issuer_status_incomplete">Pendiente</string>
+    <string name="issuer_status_review">Revisar</string>
+</resources>
