@@ -147,9 +147,15 @@ Top-level sections:
 - **"RUC Proveedor" in `infoAdicional`** — introduced by **Annex 26**
   (Resolution NAC-DGERCGC26-00000027, July 2026) for issuers using
   third-party invoicing systems, mandatory 60 days after publication.
-  **UNVERIFIED:** whether a self-distributed open-source app counts as a
-  "proveedor" for this purpose. No source resolves it. Support the field as
-  configurable and settle applicability before production.
+  **Determination (owner decision):** the application is self-distributed
+  open-source software, so the issuer acts as its own software provider. Every
+  invoice therefore carries one `infoAdicional` entry named `RUC Proveedor`
+  whose value is the issuer's own RUC. There is no setting for it: it is
+  written unconditionally, after the buyer's email, address and phone and
+  before the template fields, and it counts toward the 15-entry cap. The
+  determination is the owner's reading of the resolution, not an SRI ruling;
+  the SRI's acceptance of the entry has not been observed (see the open
+  questions below).
 
 ### Decimals
 
@@ -608,9 +614,10 @@ that answered it.
 
 - [ ] Which file does the SRI portal hand out as the customer-facing authorized
   XML, and does it match the `<autorizacion>` envelope?
-- [ ] Is the supplier-RUC field (Annex 26 "RUC Proveedor") accepted in the
-  additional-information block, and does it apply to a self-distributed
-  open-source app?
+- [ ] Is the supplier-RUC entry (Annex 26 "RUC Proveedor", written on every
+  invoice with the issuer's own RUC) accepted in the additional-information
+  block? Applicability is settled by the owner's determination above; the
+  SRI's behaviour is not observed.
 - [ ] What document retention period does the law require? Seven years is
   reported, but the Art. 41 text is unconfirmed.
 - [ ] Which IVA code applies to the issuer's services? This is a tax-advice
