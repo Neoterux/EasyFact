@@ -378,6 +378,31 @@ no mail credentials.
   files, which is the belt-and-braces half of the bullet above; consider the
   Room database file for the same location.
 - Surface certificate expiry prominently and warn ahead of time.
+- The password is protected in one of three modes, chosen by whether the phone
+  has a secure lock screen. **Device credential** (offered whenever there is a
+  lock screen): the password is sealed under a Keystore key that needs the
+  lock-screen credential or a strong biometric for every single use.
+  **App PIN** (no lock screen): the password is sealed under a key derived from
+  a PIN of at least six digits with PBKDF2-HMAC-SHA256. **Ask each time** (no
+  lock screen): nothing is stored and the password is typed for every use. In
+  every mode that stores a password blob, that blob is sealed once more under a
+  non-exportable, non-authenticated Keystore key, so a copy of the app's data
+  is useless without the phone it came from.
+- Key lifecycle: a key the platform has invalidated (lock screen removed or
+  changed, biometric enrolled) or that has gone missing is detected before
+  signing without showing a prompt, and the certificate then needs its
+  password typed again. The `.p12` file is kept and a new key generation is
+  created. A phone that gains a lock screen offers to move an app-PIN or
+  ask-each-time certificate to the device credential.
+- Residual risk of the app-PIN mode, stated plainly: a copy of the app's data
+  taken off the device no longer allows offline PIN brute force, because the
+  outer Keystore layer can only be opened on that phone. Code running as the
+  app on an unlocked, compromised device can still ask the Keystore to remove
+  the outer layer and then try PINs offline. The ten-attempt limit and the
+  delays between attempts are enforced by the app, not by the platform, and
+  the delays can be shortened by changing the device clock (the attempt cap
+  still holds). The device credential is the stronger choice and is the one
+  offered whenever the phone has a lock screen.
 
 ---
 
