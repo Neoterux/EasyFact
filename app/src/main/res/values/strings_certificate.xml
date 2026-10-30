@@ -2,7 +2,7 @@
     <!--
         Certificate screen and import strings (SETUP-05 to SETUP-08, SETUP-10). Spanish (Ecuador), "usted" register.
         Every failure says what happened and what to do, with no code and no exception text (D-13, D-15).
-        The word "huella" appears only in a sentence that also names the screen lock (plan 04-12 prohibition).
+        A fingerprint is mentioned only in a sentence that also names the screen lock (plan 04-12 prohibition).
         SetupStringsTest gates this file.
     -->
 

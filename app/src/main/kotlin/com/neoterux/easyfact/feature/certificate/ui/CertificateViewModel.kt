@@ -23,10 +23,12 @@ import androidx.lifecycle.viewModelScope
 import com.neoterux.easyfact.R
 import com.neoterux.easyfact.feature.certificate.domain.ImportReadError
 import com.neoterux.easyfact.feature.certificate.domain.ImportSource
+import com.neoterux.easyfact.feature.vault.domain.AppPinProtection
 import com.neoterux.easyfact.feature.vault.domain.CertificateSummary
 import com.neoterux.easyfact.feature.vault.domain.CertificateVault
 import com.neoterux.easyfact.feature.vault.domain.PinPolicy
 import com.neoterux.easyfact.feature.vault.domain.ProtectionMode
+import com.neoterux.easyfact.feature.vault.domain.VaultError
 import com.neoterux.easyfact.feature.vault.domain.VaultState
 import com.neoterux.easyfact.invoicing.certificate.CertificateCandidate
 import com.neoterux.easyfact.invoicing.certificate.CertificateInspector
@@ -101,7 +103,7 @@ class CertificateViewModel @Inject constructor(
     private val vault: CertificateVault,
     private val importSource: ImportSource,
     private val clock: Clock,
-    @Suppress("unused") private val pinPolicy: PinPolicy,
+    private val pinPolicy: PinPolicy,
 ) : ViewModel() {
 
     /** The part of the state the import flow owns; the overview comes from the vault. */
@@ -121,7 +123,9 @@ class CertificateViewModel @Inject constructor(
 
     private var pendingBytes: ByteArray? = null
     private var pendingPassword: CharArray? = null
+    private var candidates: List<CertificateCandidate> = emptyList()
     private var chosen: CertificateCandidate? = null
+    private var offeredModes: List<ProtectionMode> = emptyList()
 
     /** Begins an import: the file step, with nothing from an earlier attempt left behind. */
     fun startImport() {
@@ -166,41 +170,144 @@ class CertificateViewModel @Inject constructor(
                 is Outcome.Ok -> inspected.value
                 is Outcome.Err -> {
                     password.fill(NUL)
-                    return@launch fail(R.string.certificate_error_storage, ImportStep.EnterPassword)
+                    return@launch fail(inspected.error, ImportStep.EnterPassword)
                 }
             }
-            val only = found.singleOrNull()
-            val modes = vault.availableModes()
-            if (only == null || modes.size != 1) {
+            if (found.isEmpty()) {
                 password.fill(NUL)
-                return@launch fail(R.string.certificate_error_storage, ImportStep.EnterPassword)
+                return@launch fail(R.string.certificate_error_no_usable_key, ImportStep.EnterPassword)
             }
             pendingPassword = password
-            chosen = only
-            commit(modes.single())
+            candidates = found
+            if (found.size == 1) {
+                chosen = found.single()
+                chooseProtection()
+            } else {
+                flow.value = ImportProgress(step = ImportStep.ChooseEntry(entryOptions()))
+            }
         }
     }
 
-    fun onEntryChosen(id: Int) {}
+    /** The user chose the entry listed as [id]. Only the options the last list carried are accepted. */
+    fun onEntryChosen(id: Int) {
+        if (flow.value.step !is ImportStep.ChooseEntry) return
+        chosen = candidates.getOrNull(id) ?: return
+        viewModelScope.launch { chooseProtection() }
+    }
 
-    fun onProtectionChosen(mode: ProtectionMode) {}
+    /** The user chose [mode]. The app PIN asks for the PIN next; the other modes store at once. */
+    fun onProtectionChosen(mode: ProtectionMode) {
+        if (flow.value.step !is ImportStep.ChooseProtection || mode !in offeredModes) return
+        if (mode == ProtectionMode.APP_PIN) {
+            flow.value = ImportProgress(step = ImportStep.SetPin)
+        } else {
+            viewModelScope.launch { commit(mode, pin = null) }
+        }
+    }
 
-    fun onPinSubmitted(first: CharArray, second: CharArray) {}
+    /**
+     * The PIN step was submitted with the PIN typed twice. This class takes ownership of both arrays and wipes them
+     * whatever the outcome. A PIN that is too short is reported before a mismatch.
+     */
+    fun onPinSubmitted(first: CharArray, second: CharArray) {
+        val inStep = flow.value.step == ImportStep.SetPin
+        val refusal = when {
+            !inStep -> null
+            !AppPinProtection.validate(first, pinPolicy) -> R.string.certificate_error_pin_too_short
+            !first.contentEquals(second) -> R.string.certificate_error_pin_mismatch
+            else -> null
+        }
+        second.fill(NUL)
+        if (!inStep || refusal != null) {
+            first.fill(NUL)
+            if (refusal != null) fail(refusal)
+            return
+        }
+        viewModelScope.launch { commit(ProtectionMode.APP_PIN, first) }
+    }
 
-    fun stepBack() {}
+    /**
+     * One step back, never forward and never storing: the file step returns to the overview, the password step to the
+     * file step, and later steps to the step before them. What a step left behind is wiped when it is left.
+     */
+    fun stepBack() {
+        when (flow.value.step) {
+            ImportStep.Idle, ImportStep.Saving -> Unit
+            ImportStep.Done, ImportStep.PickFile -> cancelImport()
+            ImportStep.EnterPassword -> {
+                wipe()
+                flow.value = ImportProgress(step = ImportStep.PickFile)
+            }
+            is ImportStep.ChooseEntry -> backToPassword()
+            is ImportStep.ChooseProtection ->
+                if (candidates.size > 1) {
+                    chosen = null
+                    flow.value = ImportProgress(step = ImportStep.ChooseEntry(entryOptions()))
+                } else {
+                    backToPassword()
+                }
+            ImportStep.SetPin -> flow.value = ImportProgress(step = ImportStep.ChooseProtection(offeredModes))
+        }
+    }
 
-    private suspend fun commit(mode: ProtectionMode) {
+    /** Drops the typed password and the candidates, keeps the file, and asks for the password again. */
+    private fun backToPassword() {
+        pendingPassword?.fill(NUL)
+        pendingPassword = null
+        candidates = emptyList()
+        chosen = null
+        flow.value = ImportProgress(step = ImportStep.EnterPassword)
+    }
+
+    /** With one protection the phone offers, store at once; with several, ask which (D-09). */
+    private suspend fun chooseProtection() {
+        val modes = vault.availableModes()
+        offeredModes = modes
+        if (modes.size == 1) {
+            commit(modes.single(), pin = null)
+        } else {
+            flow.value = ImportProgress(step = ImportStep.ChooseProtection(modes))
+        }
+    }
+
+    private fun entryOptions(): List<EntryOption> =
+        candidates.mapIndexed { index, entry -> EntryOption(index, entry.holderName, entry.notAfter) }
+
+    /** Stores the chosen entry under [mode]. [pin] is owned by this call and wiped afterwards, as is the password. */
+    private suspend fun commit(mode: ProtectionMode, pin: CharArray?) {
         val bytes = pendingBytes
         val password = pendingPassword
         val entry = chosen
-        if (bytes == null || password == null || entry == null) return fail(R.string.certificate_error_storage, ImportStep.EnterPassword)
-        flow.value = ImportProgress(step = ImportStep.Saving)
-        val stored = vault.commit(bytes, password, entry, mode)
-        wipe()
-        flow.value = when (stored) {
-            is Outcome.Ok -> ImportProgress(step = ImportStep.Done)
-            is Outcome.Err -> ImportProgress(step = ImportStep.EnterPassword, message = R.string.certificate_error_storage)
+        if (bytes == null || password == null || entry == null) {
+            pin?.fill(NUL)
+            return fail(R.string.certificate_error_storage, ImportStep.EnterPassword)
         }
+        flow.value = ImportProgress(step = ImportStep.Saving)
+        val stored = try {
+            vault.commit(bytes, password, entry, mode, pin)
+        } finally {
+            pin?.fill(NUL)
+        }
+        pendingPassword?.fill(NUL)
+        pendingPassword = null
+        chosen = null
+        candidates = emptyList()
+        flow.value = when (stored) {
+            is Outcome.Ok -> {
+                pendingBytes = null
+                ImportProgress(step = ImportStep.Done)
+            }
+            // The file stays for another try; the password was wiped, so the user types it again.
+            is Outcome.Err -> ImportProgress(
+                step = ImportStep.EnterPassword,
+                message = vaultErrorText(stored.error),
+                messageDate = certificateErrorDate(stored.error),
+            )
+        }
+    }
+
+    private fun fail(error: VaultError, step: ImportStep) {
+        flow.value = ImportProgress(step = step, message = vaultErrorText(error), messageDate = certificateErrorDate(error))
     }
 
     private fun fail(@StringRes message: Int, step: ImportStep? = null) {
@@ -218,6 +325,7 @@ class CertificateViewModel @Inject constructor(
         pendingPassword?.fill(NUL)
         pendingPassword = null
         pendingBytes = null
+        candidates = emptyList()
         chosen = null
     }
 

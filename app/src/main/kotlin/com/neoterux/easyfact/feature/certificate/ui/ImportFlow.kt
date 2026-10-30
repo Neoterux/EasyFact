@@ -20,15 +20,20 @@ package com.neoterux.easyfact.feature.certificate.ui
 import android.content.res.Configuration
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -51,16 +57,27 @@ import com.neoterux.easyfact.core.ui.Notice
 import com.neoterux.easyfact.core.ui.NoticeTone
 import com.neoterux.easyfact.core.ui.SecretField
 import com.neoterux.easyfact.core.ui.SecureWindowEffect
+import com.neoterux.easyfact.feature.vault.domain.ProtectionMode
 import java.time.Instant
 
 /** What the import steps can ask of the view model; each is a function so the steps stay stateless and previewable. */
 class ImportActions(
     val onChooseFile: () -> Unit,
     val onPasswordSubmit: (CharArray) -> Unit,
+    val onEntryChosen: (Int) -> Unit,
+    val onProtectionChosen: (ProtectionMode) -> Unit,
+    val onPinSubmit: (CharArray, CharArray) -> Unit,
     val onCancel: () -> Unit,
 ) {
     companion object {
-        val None = ImportActions(onChooseFile = {}, onPasswordSubmit = {}, onCancel = {})
+        val None = ImportActions(
+            onChooseFile = {},
+            onPasswordSubmit = {},
+            onEntryChosen = {},
+            onProtectionChosen = {},
+            onPinSubmit = { _, _ -> },
+            onCancel = {},
+        )
     }
 }
 
@@ -89,11 +106,14 @@ internal fun MessageNotice(state: CertificateUiState) {
 /** The step the import is on. A step that does not apply to this file or phone is never drawn. */
 @Composable
 fun ColumnScope.ImportStepContent(state: CertificateUiState, actions: ImportActions) {
-    when (state.import) {
+    when (val step = state.import) {
+        ImportStep.Idle, ImportStep.Done -> Unit
         ImportStep.PickFile -> PickFileStep(state, actions)
         ImportStep.EnterPassword -> PasswordStep(state, actions)
+        is ImportStep.ChooseEntry -> ChooseEntryStep(step.options, actions)
+        is ImportStep.ChooseProtection -> ChooseProtectionStep(step.modes, actions)
+        ImportStep.SetPin -> SetPinStep(state, actions)
         ImportStep.Saving -> SavingStep()
-        else -> Unit
     }
 }
 
@@ -147,6 +167,127 @@ private fun PasswordStep(state: CertificateUiState, actions: ImportActions) {
     )
     Button(onClick = { submit() }, enabled = typed.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.import_password_action))
+    }
+    CancelImport(actions.onCancel)
+}
+
+/** One large card per usable entry: the holder and the expiry, never the file's own entry name (D-14, SETUP-06). */
+@Composable
+private fun ChooseEntryStep(options: List<EntryOption>, actions: ImportActions) {
+    StepHeader(stringResource(R.string.import_entry_title), stringResource(R.string.import_entry_instruction))
+    for (option in options) {
+        Card(onClick = { actions.onEntryChosen(option.id) }, modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(text = option.holderName, style = MaterialTheme.typography.titleLarge)
+                Text(
+                    text = stringResource(R.string.certificate_expires_on, formatCertificateDate(option.notAfter)),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+        }
+    }
+    CancelImport(actions.onCancel)
+}
+
+/**
+ * For a phone without a screen lock: the app PIN or typing the password every time. The note recommends adding a
+ * screen lock, and never says a fingerprint protects the certificate now (SETUP-08, D-09).
+ */
+@Composable
+private fun ChooseProtectionStep(modes: List<ProtectionMode>, actions: ImportActions) {
+    var selected by remember { mutableStateOf<ProtectionMode?>(null) }
+    StepHeader(stringResource(R.string.import_protection_title), stringResource(R.string.import_protection_instruction))
+    Column(modifier = Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (mode in modes) {
+            ProtectionCard(
+                text = stringResource(protectionLabel(mode)),
+                selected = mode == selected,
+                onSelect = { selected = mode },
+            )
+        }
+    }
+    Notice(tone = NoticeTone.ATTENTION, text = stringResource(R.string.import_protection_recommendation))
+    Button(
+        onClick = { selected?.let(actions.onProtectionChosen) },
+        enabled = selected != null,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(stringResource(R.string.import_protection_action))
+    }
+    CancelImport(actions.onCancel)
+}
+
+@Composable
+private fun ProtectionCard(text: String, selected: Boolean, onSelect: () -> Unit) {
+    val border = if (selected) {
+        BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+    } else {
+        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    }
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectable(selected = selected, onClick = onSelect, role = Role.RadioButton),
+        border = border,
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RadioButton(selected = selected, onClick = null)
+            Text(text = text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+private fun protectionLabel(mode: ProtectionMode): Int = when (mode) {
+    ProtectionMode.APP_PIN -> R.string.import_protection_pin
+    ProtectionMode.ASK_EACH_TIME -> R.string.import_protection_ask
+    ProtectionMode.DEVICE_CREDENTIAL -> R.string.certificate_mode_device
+}
+
+/** The PIN typed twice. Too short and mismatch are field errors; the numbers are masked and there is no show toggle. */
+@Composable
+private fun SetPinStep(state: CertificateUiState, actions: ImportActions) {
+    SecureWindowEffect()
+    var first by remember { mutableStateOf("") }
+    var second by remember { mutableStateOf("") }
+    val submit = {
+        if (first.isNotEmpty() && second.isNotEmpty()) {
+            val one = first.toCharArray()
+            val two = second.toCharArray()
+            first = ""
+            second = ""
+            actions.onPinSubmit(one, two)
+        }
+    }
+    val error = state.message?.let { stringResource(it) }
+    StepHeader(stringResource(R.string.import_pin_title), stringResource(R.string.import_pin_instruction))
+    SecretField(
+        value = first,
+        onValueChange = { first = it },
+        label = stringResource(R.string.import_pin_label),
+        supportingText = stringResource(R.string.import_pin_help),
+        pin = true,
+        imeAction = ImeAction.Next,
+    )
+    SecretField(
+        value = second,
+        onValueChange = { second = it },
+        label = stringResource(R.string.import_pin_repeat_label),
+        supportingText = error,
+        isError = error != null,
+        pin = true,
+        imeAction = ImeAction.Done,
+        onImeAction = { submit() },
+    )
+    Button(
+        onClick = { submit() },
+        enabled = first.isNotEmpty() && second.isNotEmpty(),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(stringResource(R.string.import_pin_action))
     }
     CancelImport(actions.onCancel)
 }
@@ -210,6 +351,45 @@ private fun PasswordExpiredPreview() = StepHost(
         message = R.string.certificate_error_expired,
         messageDate = Instant.parse("2026-01-15T12:00:00Z"),
     ),
+)
+
+@ImportPreviews
+@Composable
+private fun ChooseEntryPreview() = StepHost(
+    CertificateUiState(
+        loaded = true,
+        import = ImportStep.ChooseEntry(
+            listOf(
+                EntryOption(0, "Test Holder", Instant.parse("2030-01-15T12:00:00Z")),
+                EntryOption(1, "Test Holder With A Very Long Name That Needs To Wrap Onto Several Lines S.A.", Instant.parse("2028-06-30T12:00:00Z")),
+            ),
+        ),
+    ),
+)
+
+@ImportPreviews
+@Composable
+private fun ChooseProtectionPreview() = StepHost(
+    CertificateUiState(
+        loaded = true,
+        import = ImportStep.ChooseProtection(listOf(ProtectionMode.APP_PIN, ProtectionMode.ASK_EACH_TIME)),
+    ),
+)
+
+@ImportPreviews
+@Composable
+private fun SetPinPreview() = StepHost(CertificateUiState(loaded = true, import = ImportStep.SetPin))
+
+@ImportPreviews
+@Composable
+private fun SetPinMismatchPreview() = StepHost(
+    CertificateUiState(loaded = true, import = ImportStep.SetPin, message = R.string.certificate_error_pin_mismatch),
+)
+
+@ImportPreviews
+@Composable
+private fun SetPinTooShortPreview() = StepHost(
+    CertificateUiState(loaded = true, import = ImportStep.SetPin, message = R.string.certificate_error_pin_too_short),
 )
 
 @ImportPreviews

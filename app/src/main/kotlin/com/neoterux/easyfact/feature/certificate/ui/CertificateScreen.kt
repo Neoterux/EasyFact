@@ -72,7 +72,7 @@ fun CertificateRoute(onBack: () -> Unit, viewModel: CertificateViewModel = hiltV
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val choose = rememberCertificatePicker(viewModel::onFilePicked)
     val inImport = state.import != ImportStep.Idle && state.import != ImportStep.Done
-    val back = { if (inImport) viewModel.cancelImport() else onBack() }
+    val back = { if (inImport) viewModel.stepBack() else onBack() }
     BackHandler(enabled = inImport, onBack = back)
     CertificateScreen(
         state = state,
@@ -82,6 +82,9 @@ fun CertificateRoute(onBack: () -> Unit, viewModel: CertificateViewModel = hiltV
             import = ImportActions(
                 onChooseFile = choose,
                 onPasswordSubmit = viewModel::onPasswordSubmitted,
+                onEntryChosen = viewModel::onEntryChosen,
+                onProtectionChosen = viewModel::onProtectionChosen,
+                onPinSubmit = viewModel::onPinSubmitted,
                 onCancel = viewModel::cancelImport,
             ),
         ),
