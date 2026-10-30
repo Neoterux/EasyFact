@@ -72,6 +72,7 @@ object IssuerFormTags {
     fun rimpe(legend: RimpeLegend): String = "issuer-rimpe-${legend.name}"
 
     const val ACCOUNTING = "issuer-accounting"
+    const val PROVIDER_NOTE = "issuer-provider-note"
     const val SAVE = "issuer-save"
     const val PREFILL = "issuer-prefill"
 }
@@ -225,6 +226,14 @@ fun IssuerFormScreen(state: IssuerFormUiState, actions: IssuerFormActions) {
         )
 
         RimpeGroup(selected = fields.rimpeLegend, needsReview = state.legendNeedsReview, onSelect = actions.onRimpeChange)
+
+        // Information, not a setting: the entry is always written and the user cannot change it (LD-5).
+        Text(
+            text = stringResource(R.string.issuer_provider_ruc_note),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag(IssuerFormTags.PROVIDER_NOTE),
+        )
 
         state.failure?.let {
             Text(

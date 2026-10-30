@@ -19,6 +19,7 @@ package com.neoterux.easyfact
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -43,9 +44,9 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * The issuer form as a component, with a hand-built state: what shows under a field, what appears with a
- * toggle, and that the Guardar button stays reachable and large. No skips: a measurement that cannot be taken
- * is a visible failure. It runs in the plan 04-15 device matrix.
+ * The issuer form as a component, with a hand-built state: what shows under a field, the read-only
+ * RUC Proveedor note, and that the save button stays reachable and large. No skips: a measurement that
+ * cannot be taken is a visible failure. It runs in the plan 04-15 device matrix.
  */
 class IssuerFormScreenTest {
 
@@ -93,6 +94,16 @@ class IssuerFormScreenTest {
         composeRule.onNodeWithText(message).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText(rucHelp).assertDoesNotExist()
         composeRule.onNodeWithText(addressHelp).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun theReadOnlyNoteSaysTheIssuerRucIsWrittenAsRucProveedor() {
+        val note = text(R.string.issuer_provider_ruc_note)
+
+        show(IssuerFormUiState(loaded = true))
+
+        composeRule.onNodeWithText(note).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(IssuerFormTags.PROVIDER_NOTE).assertHasNoClickAction()
     }
 
     @Test

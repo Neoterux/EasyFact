@@ -55,7 +55,6 @@ class SchemaRoundTripTest {
         specialTaxpayerNumber = "0000",
         rimpeLegend = "NEGOCIO_POPULAR",
         withholdingAgentNumber = "1",
-        providerRuc = SyntheticIdNumbers.privateRuc(10),
         updatedAt = 1_700_000_000_000,
     )
 
@@ -102,7 +101,7 @@ class SchemaRoundTripTest {
         assertEquals(issuer, dao.get())
         assertEquals(issuer, dao.observe().first())
 
-        val bare = issuer.copy(tradeName = null, specialTaxpayerNumber = null, withholdingAgentNumber = null, providerRuc = null)
+        val bare = issuer.copy(tradeName = null, specialTaxpayerNumber = null, withholdingAgentNumber = null)
         dao.upsert(bare)
         assertEquals(bare, dao.get())
     }

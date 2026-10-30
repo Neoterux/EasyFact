@@ -90,7 +90,6 @@ class IssuerRepositoryTest {
         specialTaxpayerNumber = null,
         rimpeLegend = rimpe,
         withholdingAgentNumber = null,
-        providerRuc = null,
         updatedAt = 1_700_000_000_000,
     )
 

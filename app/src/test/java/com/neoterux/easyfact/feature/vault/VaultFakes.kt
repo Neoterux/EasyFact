@@ -225,7 +225,6 @@ object VaultFixtures {
         specialTaxpayerNumber = null,
         rimpeLegend = "NONE",
         withholdingAgentNumber = null,
-        providerRuc = null,
         updatedAt = 1_700_000_000_000,
     )
 }

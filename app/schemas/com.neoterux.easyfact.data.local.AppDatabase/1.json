@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "d7263ecf69ff700bbc596a2153517bea",
+    "identityHash": "06c2638ea1b8df0656e826f9fb47c4b7",
     "entities": [
       {
         "tableName": "app_settings",
@@ -30,7 +30,7 @@
       },
       {
         "tableName": "issuer_profile",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `ruc` TEXT NOT NULL, `legal_name` TEXT NOT NULL, `trade_name` TEXT, `head_office_address` TEXT NOT NULL, `establishment` TEXT NOT NULL, `emission_point` TEXT NOT NULL, `accounting_required` INTEGER NOT NULL, `special_taxpayer_number` TEXT, `rimpe_legend` TEXT NOT NULL, `withholding_agent_number` TEXT, `provider_ruc` TEXT, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `ruc` TEXT NOT NULL, `legal_name` TEXT NOT NULL, `trade_name` TEXT, `head_office_address` TEXT NOT NULL, `establishment` TEXT NOT NULL, `emission_point` TEXT NOT NULL, `accounting_required` INTEGER NOT NULL, `special_taxpayer_number` TEXT, `rimpe_legend` TEXT NOT NULL, `withholding_agent_number` TEXT, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -93,11 +93,6 @@
           {
             "fieldPath": "withholdingAgentNumber",
             "columnName": "withholding_agent_number",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "providerRuc",
-            "columnName": "provider_ruc",
             "affinity": "TEXT"
           },
           {
@@ -458,7 +453,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'd7263ecf69ff700bbc596a2153517bea')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '06c2638ea1b8df0656e826f9fb47c4b7')"
     ]
   }
 }

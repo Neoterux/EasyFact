@@ -125,7 +125,6 @@ class IssuerRepository @Inject constructor(
         specialTaxpayerNumber = profile.specialTaxpayerNumber,
         rimpeLegend = profile.rimpeLegend.name,
         withholdingAgentNumber = profile.withholdingAgent?.number,
-        providerRuc = null,
         updatedAt = updatedAt,
     )
 }

@@ -41,12 +41,10 @@
     <string name="issuer_rimpe_will_say">Sus facturas dirán: %1$s</string>
     <string name="issuer_rimpe_review">No se pudo leer el régimen guardado. Elíjalo de nuevo.</string>
 
-    <string name="issuer_switch_provider">Agregar RUC Proveedor</string>
-    <string name="issuer_switch_provider_help">Actívelo solo si debe indicar el RUC del proveedor del programa de facturación. Si no está seguro, déjelo apagado.</string>
-    <string name="issuer_field_provider_ruc">RUC Proveedor</string>
-    <string name="issuer_help_provider_ruc">Los 13 números del RUC del proveedor.</string>
+    <!-- Read-only note (LD-5, Resolution NAC-DGERCGC26-00000027, Annex 26): not a setting, nothing to fill in. -->
+    <string name="issuer_provider_ruc_note">En cada factura se incluye su mismo RUC como «RUC Proveedor», como lo pide el SRI. No tiene que hacer nada.</string>
 
-    <string name="issuer_save">Guardar</string>
+    <string name="issuer_save">Guardar datos del emisor</string>
     <string name="issuer_saving">Guardando…</string>
     <string name="issuer_save_failed">No se pudo guardar. Intente de nuevo.</string>
 
@@ -56,7 +54,7 @@
     <string name="issuer_prefill_name">Nombre: %1$s</string>
     <string name="issuer_prefill_ruc">RUC: %1$s</string>
     <string name="issuer_prefill_accept">Usar estos datos</string>
-    <string name="issuer_prefill_dismiss">No, gracias</string>
+    <string name="issuer_prefill_dismiss">Escribir los datos a mano</string>
 
     <!-- Field errors (D-28): plain words, one message per reason, shown under the field -->
     <string name="issuer_error_required_ruc">Escriba su RUC.</string>
@@ -64,7 +62,6 @@
     <string name="issuer_error_required_address">Escriba la dirección de su establecimiento matriz.</string>
     <string name="issuer_error_required_establishment">Escriba el código del establecimiento, por ejemplo 001.</string>
     <string name="issuer_error_required_emission_point">Escriba el punto de emisión, por ejemplo 001.</string>
-    <string name="issuer_error_required_provider_ruc">Escriba el RUC del proveedor, o apague esta opción.</string>
     <string name="issuer_error_required_other">Este dato es obligatorio.</string>
     <string name="issuer_error_text_control">Este texto tiene un carácter que no se puede usar. Bórrelo y vuelva a escribirlo.</string>
     <string name="issuer_error_text_unsupported">Este texto tiene un símbolo que no se puede usar, como un emoji. Use solo letras, números y signos comunes.</string>

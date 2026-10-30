@@ -45,7 +45,6 @@ data class IssuerProfileEntity(
     @ColumnInfo(name = "special_taxpayer_number") val specialTaxpayerNumber: String?,
     @ColumnInfo(name = "rimpe_legend") val rimpeLegend: String,
     @ColumnInfo(name = "withholding_agent_number") val withholdingAgentNumber: String?,
-    @ColumnInfo(name = "provider_ruc") val providerRuc: String?,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
 ) {
     override fun toString(): String = "IssuerProfileEntity(redacted)"
