@@ -132,6 +132,9 @@ class SetupHubViewModelTest {
 
     private fun check(source: ServerTimeSource) = ClockCheck(flowOf(Environment.TEST), source)
 
+    /** The thread's name without the suffix the coroutine debugger appends. */
+    private fun threadName(): String = Thread.currentThread().name.substringBefore(" @")
+
     private fun SetupHubUiState.clockRow() = rows.single { it.item == SetupItem.CLOCK }
 
     // --- Opening the hub ----------------------------------------------------------------------------------
@@ -147,11 +150,11 @@ class SetupHubViewModelTest {
             val keyCalls = AtomicInteger()
             val vm = hubViewModelOver(
                 inOrder().snapshot,
-                clockCheck = { clockCalls.incrementAndGet(); clockThread.complete(Thread.currentThread().name) },
-                keyHealth = { keyCalls.incrementAndGet(); keyThread.complete(Thread.currentThread().name) },
+                clockCheck = { clockCalls.incrementAndGet(); clockThread.complete(threadName()) },
+                keyHealth = { keyCalls.incrementAndGet(); keyThread.complete(threadName()) },
                 io = io,
             ).also { created += it }
-            val caller = Thread.currentThread().name
+            val caller = threadName()
 
             vm.onStart()
 

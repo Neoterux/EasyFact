@@ -21,14 +21,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.neoterux.easyfact.core.di.IoDispatcher
 import com.neoterux.easyfact.core.log.Logger
+import com.neoterux.easyfact.data.repository.SetupAckRepository
 import com.neoterux.easyfact.feature.setup.domain.ClockCheck
 import com.neoterux.easyfact.feature.setup.domain.ReadinessSnapshot
 import com.neoterux.easyfact.feature.setup.domain.ReadinessUseCase
-import com.neoterux.easyfact.data.repository.SetupAckRepository
 import com.neoterux.easyfact.feature.vault.domain.CertificateVault
 import com.neoterux.easyfact.invoicing.setup.SelfDeclaredItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,6 +37,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 /**
  * State holder of the setup hub, which is the readiness check (D-01). It renders the readiness report and nothing
@@ -71,15 +74,57 @@ class SetupHubViewModel internal constructor(
         logger = logger,
     )
 
-    private val clockChecking = MutableStateFlow(false)
+    /** How many clock probes are running; the clock row says so while any is. */
+    private val clockChecking = MutableStateFlow(0)
 
     val uiState: StateFlow<SetupHubUiState> = combine(snapshots, clockChecking) { snapshot, checking ->
-        HubRows.build(snapshot, checking)
+        HubRows.build(snapshot, clockChecking = checking > 0)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SetupHubUiState())
 
-    /** The hub came to the front: measure the clock and look for a lost key (Task 2). */
-    fun onStart() = Unit
+    /**
+     * The hub came to the front (D-05, SETUP-16): measure the clock against the SRI's and look for a key the phone
+     * invalidated, each once per call and each on the injected dispatcher, never on the caller's thread.
+     *
+     * The two run apart, and each is caught on its own, so a failing key sweep never stops the clock check and
+     * neither can end the process. The log line is a constant for the kind: the failure's own text is never in it.
+     * While the probe runs the clock row says so; a probe that cannot be taken ends as "not checked", a warning
+     * that never blocks issuing.
+     */
+    fun onStart() {
+        viewModelScope.launch(io) { guarded(KEY_SWEEP_FAILED, keyHealth) }
+        viewModelScope.launch(io) {
+            clockChecking.update { it + 1 }
+            try {
+                guarded(CLOCK_CHECK_FAILED, clockCheck)
+            } finally {
+                clockChecking.update { it - 1 }
+            }
+        }
+    }
 
-    /** The user ticked or unticked a self-declared item (Task 2). */
-    fun onTick(item: SelfDeclaredItem, ticked: Boolean) = Unit
+    /**
+     * The user ticked or unticked a self-declared item. It is stored as the user's own statement and nothing else
+     * changes: the readiness report decides what blocks issuing, and a tick is never an input to that verdict
+     * (D-03, SETUP-15).
+     */
+    fun onTick(item: SelfDeclaredItem, ticked: Boolean) {
+        viewModelScope.launch(io) { guarded(TICK_FAILED) { setTicked(item, ticked) } }
+    }
+
+    private suspend fun guarded(failureMessage: String, task: suspend () -> Unit) {
+        try {
+            task()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Throwable) {
+            logger.error(TAG, failureMessage, failure)
+        }
+    }
+
+    private companion object {
+        const val TAG = "SetupHub"
+        const val KEY_SWEEP_FAILED = "hub key health check failed"
+        const val CLOCK_CHECK_FAILED = "hub clock check failed"
+        const val TICK_FAILED = "hub self-declared tick was not stored"
+    }
 }

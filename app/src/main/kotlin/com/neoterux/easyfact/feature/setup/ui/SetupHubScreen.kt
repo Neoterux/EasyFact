@@ -27,9 +27,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -42,10 +44,12 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.neoterux.easyfact.R
 import com.neoterux.easyfact.core.ui.EasyFactTheme
@@ -78,19 +82,30 @@ import java.time.ZoneOffset
 @Composable
 fun SetupHubRoute(onOpen: (SetupItem) -> Unit, onReview: (CounterReview) -> Unit, viewModel: SetupHubViewModel = hiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    SetupHubScreen(state = state, onOpen = onOpen, onReview = onReview)
+    // Each time the hub comes to the front: measure the clock and look for a key the phone invalidated.
+    LifecycleStartEffect(Unit) {
+        viewModel.onStart()
+        onStopOrDispose {}
+    }
+    SetupHubScreen(state = state, onOpen = onOpen, onReview = onReview, onTick = viewModel::onTick)
 }
 
 /**
  * The setup hub, which is the readiness check (D-01, 04-UI-SPEC S1): the title, a summary card that answers "can I
- * issue invoices, and if not, what is missing?", and one Material 3 [ListItem] per readiness row.
+ * issue invoices, and if not, what is missing?", one Material 3 [ListItem] per readiness row, and the user's own
+ * confirmations as checkboxes (the last never change whether invoices can be issued, SETUP-15).
  *
  * Everything is one column and that column is the screen's only scroll container (LD-7): rows grow with the font
  * scale and the whole hub scrolls together at the largest size. Rows keep the stock [ListItem] styles: the title as
  * the headline, the status word with its glyph and then the detail line under it.
  */
 @Composable
-fun SetupHubScreen(state: SetupHubUiState, onOpen: (SetupItem) -> Unit, onReview: (CounterReview) -> Unit) {
+fun SetupHubScreen(
+    state: SetupHubUiState,
+    onOpen: (SetupItem) -> Unit,
+    onReview: (CounterReview) -> Unit,
+    onTick: (SelfDeclaredItem, Boolean) -> Unit = { _, _ -> },
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -116,6 +131,40 @@ fun SetupHubScreen(state: SetupHubUiState, onOpen: (SetupItem) -> Unit, onReview
             SetupRow(row = row, onClick = onClick)
             HorizontalDivider()
         }
+        SelfDeclaredSection(rows = state.selfDeclared, onTick = onTick)
+    }
+}
+
+/**
+ * The user's own confirmations (D-03): a heading and an intro that say the marks are theirs and are not checked by
+ * the app, then one checkbox row per item. The whole row toggles, so the tap target is the row, not the box.
+ */
+@Composable
+private fun SelfDeclaredSection(rows: List<SelfDeclaredRowUi>, onTick: (SelfDeclaredItem, Boolean) -> Unit) {
+    if (rows.isEmpty()) return
+    Text(
+        text = stringResource(R.string.readiness_self_declared_heading),
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier
+            .padding(start = 16.dp, end = 16.dp, top = 24.dp)
+            .semantics { heading() },
+    )
+    Text(
+        text = stringResource(R.string.readiness_self_declared_intro),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
+    )
+    for (row in rows) {
+        val state = stringResource(if (row.ticked) R.string.readiness_word_confirmed else R.string.readiness_word_unconfirmed)
+        ListItem(
+            headlineContent = { Text(text = stringResource(row.label)) },
+            leadingContent = { Checkbox(checked = row.ticked, onCheckedChange = null) },
+            modifier = Modifier
+                .toggleable(value = row.ticked, role = Role.Checkbox, onValueChange = { onTick(row.item, it) })
+                .semantics { stateDescription = state },
+        )
+        HorizontalDivider()
     }
 }
 
@@ -210,9 +259,9 @@ private fun previewState(
     return HubRows.build(snapshot, clockChecking)
 }
 
-@Preview(name = "light", showBackground = true, heightDp = 1100)
-@Preview(name = "dark", showBackground = true, heightDp = 1100, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "largest font", showBackground = true, heightDp = 2000, fontScale = 2f)
+@Preview(name = "light", showBackground = true, heightDp = 1500)
+@Preview(name = "dark", showBackground = true, heightDp = 1500, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "largest font", showBackground = true, heightDp = 3200, fontScale = 2f)
 private annotation class HubPreviews
 
 @Composable
@@ -243,10 +292,17 @@ private fun SetupHubIssuerDonePreview() = HubPreviewHost(
     ),
 )
 
-/** 3. Everything in order: the summary says invoices can be issued. */
+/** 3. Everything in order: the summary says invoices can be issued. None of the user's own confirmations is ticked. */
 @HubPreviews
 @Composable
 private fun SetupHubAllPassingPreview() = HubPreviewHost(previewState())
+
+/** Everything in order and some of the user's own confirmations ticked: the verdict is the same. */
+@HubPreviews
+@Composable
+private fun SetupHubSomeTickedPreview() = HubPreviewHost(
+    previewState(ticked = setOf(SelfDeclaredItem.CERTIFICATE_IS_FILE, SelfDeclaredItem.RUC_ACTIVE)),
+)
 
 /** 4. The counter is behind its ledger: the numbering row asks for a review. */
 @HubPreviews
