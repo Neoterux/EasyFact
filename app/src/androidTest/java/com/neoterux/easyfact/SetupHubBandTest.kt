@@ -32,6 +32,8 @@ import com.neoterux.easyfact.core.ui.EasyFactTheme
 import com.neoterux.easyfact.invoicing.mapping.Environment
 import com.neoterux.easyfact.shared.environment.TEST_ENVIRONMENT_BAND_TAG
 import com.neoterux.easyfact.shared.environment.TestEnvironmentBand
+import dagger.hilt.android.testing.HiltAndroidRule
+import dagger.hilt.android.testing.HiltAndroidTest
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -64,12 +66,17 @@ class SetupHubBandComponentTest {
 }
 
 /**
- * The band in the real app: the Hilt application starts with no binding replaced, the hub shows, and the band
- * sits below the status-bar inset and above the hub title.
+ * The band in the real app: the real [MainActivity] on the Hilt test graph (the clock source is replaced by
+ * [FakeNetworkModule], so nothing leaves the device), the hub shows, and the band sits below the status-bar
+ * inset and above the hub title.
  */
+@HiltAndroidTest
 class SetupHubBandAppTest {
 
-    @get:Rule
+    @get:Rule(order = 0)
+    val hiltRule = HiltAndroidRule(this)
+
+    @get:Rule(order = 1)
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
