@@ -1,0 +1,58 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
+    <!--
+        Readiness strings (SETUP-10, SETUP-15, SETUP-16): the setup hub as the readiness check. Spanish (Ecuador),
+        "usted" register. Row titles and the words of the rows that other plans own are reused from strings_issuer,
+        strings_certificate and strings_sequentials; only what is new lives here.
+    -->
+
+    <!-- Summary card (04-UI-SPEC S1) -->
+    <string name="readiness_summary_can_issue_test">Puede emitir facturas de prueba</string>
+    <string name="readiness_summary_can_issue_production">Puede emitir facturas</string>
+    <string name="readiness_summary_cannot_issue">Antes de emitir, complete lo marcado</string>
+    <string name="readiness_summary_missing">Falta: %1$s</string>
+
+    <!-- Row titles -->
+    <string name="setup_row_clock">Hora del teléfono</string>
+
+    <!-- Status words. A status is always a word and a glyph, never colour alone. -->
+    <string name="readiness_word_ready">Listo</string>
+    <string name="readiness_word_expiring">Vence pronto</string>
+    <string name="readiness_word_ruc_mismatch">No coincide con su RUC</string>
+    <string name="readiness_word_clock_ok">Correcta</string>
+    <string name="readiness_word_clock_review">Revisar</string>
+    <string name="readiness_word_unchecked">Sin comprobar</string>
+    <string name="readiness_word_clock_checking">Comprobando…</string>
+    <string name="readiness_word_confirmed">Confirmado</string>
+    <string name="readiness_word_unconfirmed">Sin confirmar</string>
+
+    <!-- Detail lines: what happened and what to do next -->
+    <string name="readiness_detail_certificate_absent">Importe el archivo de su firma electrónica.</string>
+    <string name="readiness_detail_certificate_valid">Vence el %1$s.</string>
+    <plurals name="readiness_detail_certificate_expiring">
+        <item quantity="one">Queda %1$d día.</item>
+        <item quantity="many">Quedan %1$d días.</item>
+        <item quantity="other">Quedan %1$d días.</item>
+    </plurals>
+    <string name="readiness_detail_certificate_expired">Importe un certificado vigente.</string>
+    <string name="readiness_detail_certificate_not_yet_valid">Revise la fecha de su teléfono.</string>
+    <string name="readiness_detail_certificate_needs_password">La seguridad de su teléfono cambió.</string>
+    <string name="readiness_detail_certificate_ruc_mismatch">Este certificado pertenece a otro RUC.</string>
+    <string name="readiness_detail_certificate_ruc_needs_issuer">Complete los datos del emisor para comprobar el RUC.</string>
+    <string name="readiness_detail_sequential_needs_issuer">Complete los datos del emisor.</string>
+    <string name="readiness_detail_sequential_not_configured">Indique el último número que usó.</string>
+    <string name="readiness_detail_sequential_discrepancy">El número guardado no concuerda con sus facturas.</string>
+    <string name="readiness_detail_sequential_exhausted">Ya no quedan números disponibles en esta numeración.</string>
+    <string name="readiness_detail_sequential_gap">Quedaron números sin usar. Puede seguir emitiendo.</string>
+    <string name="readiness_detail_clock_skewed">La hora de su teléfono difiere %1$s min de la del SRI. Corríjala en los ajustes del teléfono.</string>
+    <string name="readiness_detail_clock_not_checked">No se pudo comprobar la hora. Conéctese a internet y vuelva a abrir esta pantalla.</string>
+
+    <!-- Self-declared confirmations (D-03): the user's own word, never verified by the app -->
+    <string name="readiness_self_declared_heading">Sus confirmaciones</string>
+    <string name="readiness_self_declared_intro">Estas marcas son suyas: la aplicación no las comprueba y no cambian si puede emitir facturas.</string>
+    <string name="readiness_self_declared_certificate_is_file">Mi certificado es un archivo .p12, no un token ni una firma en la nube</string>
+    <string name="readiness_self_declared_test_authorization">Solicité en el portal del SRI la autorización para el ambiente de pruebas</string>
+    <string name="readiness_self_declared_production_authorization">Solicité en el portal del SRI la autorización para producción</string>
+    <string name="readiness_self_declared_electronic_means">Acepté el acuerdo de medios electrónicos</string>
+    <string name="readiness_self_declared_automatic_debit">Registré el convenio de débito automático</string>
+    <string name="readiness_self_declared_ruc_active">Mi RUC está activo</string>
+</resources>

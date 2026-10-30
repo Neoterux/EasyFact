@@ -22,8 +22,10 @@ import com.neoterux.easyfact.R
 import com.neoterux.easyfact.feature.certificate.domain.ImportReadError
 import com.neoterux.easyfact.feature.certificate.ui.ImportStep
 import com.neoterux.easyfact.feature.issuer.awaitState
-import com.neoterux.easyfact.feature.setup.ui.SetupHubViewModel
+import com.neoterux.easyfact.feature.setup.hubViewModelOver
+import com.neoterux.easyfact.feature.setup.readinessOver
 import com.neoterux.easyfact.feature.setup.ui.SetupItem
+import com.neoterux.easyfact.invoicing.setup.ItemState
 import com.neoterux.easyfact.feature.vault.VaultFixtures
 import com.neoterux.easyfact.feature.vault.domain.ProtectionMode
 import com.neoterux.easyfact.invoicing.certificate.CertificateInspector
@@ -97,16 +99,17 @@ class CertificateImportTracerTest {
     fun theHubCertificateRowFollowsTheVault() = runBlocking {
         val (store, _) = VaultFixtures.singleEntry()
         val rig = open(FakeImportSource(store))
-        val hub = SetupHubViewModel(
-            MutableStateFlow(Environment.TEST),
-            flowOf(IssuerReadiness.Valid),
-            rig.vaultRig.vault.state,
-            rig.vaultRig.clock,
+        val hub = hubViewModelOver(
+            readinessOver(
+                issuerReadiness = flowOf(IssuerReadiness.Valid),
+                vaultState = rig.vaultRig.vault.state,
+                clock = rig.vaultRig.clock,
+            ).snapshot,
         )
         try {
             val before = hub.uiState.awaitState { it.rows.any { row -> row.item == SetupItem.CERTIFICATE } }
                 .rows.first { it.item == SetupItem.CERTIFICATE }
-            assertEquals(false, before.passed)
+            assertEquals(ItemState.FAIL, before.state)
             assertEquals(R.string.certificate_status_none, before.status)
 
             rig.viewModel.startImport()
@@ -114,7 +117,7 @@ class CertificateImportTracerTest {
             rig.viewModel.onPasswordSubmitted(password)
 
             val after = hub.uiState.awaitState { state ->
-                state.rows.any { it.item == SetupItem.CERTIFICATE && it.passed == true }
+                state.rows.any { it.item == SetupItem.CERTIFICATE && it.state == ItemState.PASS }
             }.rows.first { it.item == SetupItem.CERTIFICATE }
             assertEquals(R.string.certificate_status_ready, after.status)
             assertEquals(R.string.setup_row_certificate, after.title)

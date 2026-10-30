@@ -27,6 +27,8 @@ import com.neoterux.easyfact.feature.sequentials.domain.CounterConsistency
 import com.neoterux.easyfact.feature.sequentials.domain.CounterCorrectionUseCase
 import com.neoterux.easyfact.feature.sequentials.domain.CounterSetup
 import com.neoterux.easyfact.feature.sequentials.ui.SequentialsViewModel
+import com.neoterux.easyfact.feature.setup.hubViewModelOver
+import com.neoterux.easyfact.feature.setup.readinessOver
 import com.neoterux.easyfact.feature.setup.ui.SetupHubViewModel
 import com.neoterux.easyfact.invoicing.mapping.Environment
 import com.neoterux.easyfact.invoicing.mapping.RimpeLegend
@@ -88,11 +90,14 @@ class SequentialsRig {
     fun viewModel(): SequentialsViewModel = SequentialsViewModel(activeCounter, setup).also { created += it }
 
     /** The setup hub over the real active counter and the real consistency report; the issuer counts as valid. */
-    fun hubViewModel(): SetupHubViewModel = SetupHubViewModel(
-        activeEnvironment = environments.activeEnvironment,
-        issuerReadiness = flowOf(IssuerReadiness.Valid),
-        counter = activeCounter.observe(setup),
-        consistency = consistency.report,
+    fun hubViewModel(): SetupHubViewModel = hubViewModelOver(
+        readinessOver(
+            issuerReadiness = flowOf(IssuerReadiness.Valid),
+            counter = activeCounter.observe(setup),
+            consistency = consistency.report,
+            environment = environments.activeEnvironment,
+            clock = clock,
+        ).snapshot,
     ).also { created += it }
 
     /** Registers a state holder built by a test so [close] stops its collection before the database is closed. */

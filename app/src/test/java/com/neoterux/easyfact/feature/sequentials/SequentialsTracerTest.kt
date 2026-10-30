@@ -19,13 +19,17 @@ package com.neoterux.easyfact.feature.sequentials
 
 import androidx.lifecycle.viewModelScope
 import com.neoterux.easyfact.R
+import com.neoterux.easyfact.feature.setup.hubViewModelOver
+import com.neoterux.easyfact.feature.setup.readinessOver
+import com.neoterux.easyfact.feature.setup.ui.RowDetail
 import com.neoterux.easyfact.feature.setup.ui.SetupHubViewModel
 import com.neoterux.easyfact.feature.setup.ui.SetupItem
+import com.neoterux.easyfact.invoicing.setup.ItemState
 import com.neoterux.easyfact.feature.vault.VaultRig
-import java.time.Clock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -99,21 +103,22 @@ class SequentialsTracerTest {
     fun theHubSequentialsRowShowsTheNextNumberAndPassesOnceTheCounterIsSaved() = runTest {
         rig.saveIssuer()
         val vault = VaultRig().also { vaultRig = it }.vault
-        val hubViewModel = SetupHubViewModel(
-            rig.environments,
-            rig.issuers,
-            vault,
-            Clock.systemUTC(),
-            rig.activeCounter,
-            rig.setup,
-            rig.consistency,
+        val hubViewModel = hubViewModelOver(
+            readinessOver(
+                issuerReadiness = rig.issuers.observeReadiness(),
+                issuerRuc = rig.issuers.observeProfile().map { it?.ruc },
+                vaultState = vault.state,
+                counter = rig.activeCounter.observe(rig.setup),
+                consistency = rig.consistency.report,
+                environment = rig.environments.activeEnvironment,
+            ).snapshot,
         ).also { hub = it }
 
         val before = hubViewModel.uiState.settle { state -> state.rows.any { it.item == SetupItem.SEQUENTIALS } }
             .rows.singleOrNull { it.item == SetupItem.SEQUENTIALS }
         assertNotNull("the hub has no sequentials row", before)
         assertEquals(R.string.setup_row_sequentials, before?.title)
-        assertEquals(false, before?.passed)
+        assertEquals(ItemState.FAIL, before?.state)
 
         val vm = rig.viewModel()
         vm.uiState.settle { it.loaded && it.key != null }
@@ -122,11 +127,11 @@ class SequentialsTracerTest {
         vm.uiState.settle { it.saved }
 
         val after = hubViewModel.uiState
-            .settle { state -> state.rows.any { it.item == SetupItem.SEQUENTIALS && it.passed == true } }
-            .rows.singleOrNull { it.item == SetupItem.SEQUENTIALS && it.passed == true }
+            .settle { state -> state.rows.any { it.item == SetupItem.SEQUENTIALS && it.state == ItemState.PASS } }
+            .rows.singleOrNull { it.item == SetupItem.SEQUENTIALS && it.state == ItemState.PASS }
         assertNotNull("the sequentials row never passed", after)
-        assertEquals(R.string.sequentials_status_next, after?.status)
-        assertEquals(listOf("001-001-000000124"), after?.statusArgs)
+        assertEquals(R.string.readiness_word_ready, after?.status)
+        assertEquals(RowDetail.Text(R.string.sequentials_status_next, listOf("001-001-000000124")), after?.detail)
     }
 
     @Test

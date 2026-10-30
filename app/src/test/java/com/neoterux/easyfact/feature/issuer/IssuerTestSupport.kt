@@ -27,9 +27,10 @@ import com.neoterux.easyfact.data.local.AppDatabase
 import com.neoterux.easyfact.data.repository.IssuerRepository
 import com.neoterux.easyfact.feature.issuer.ui.IssuerFormUiState
 import com.neoterux.easyfact.feature.issuer.ui.IssuerFormViewModel
+import com.neoterux.easyfact.feature.setup.hubViewModelOver
+import com.neoterux.easyfact.feature.setup.readinessOver
 import com.neoterux.easyfact.feature.setup.ui.SetupHubViewModel
 import com.neoterux.easyfact.feature.vault.domain.VaultState
-import com.neoterux.easyfact.invoicing.mapping.Environment
 import com.neoterux.easyfact.invoicing.mapping.RimpeLegend
 import com.neoterux.easyfact.invoicing.setup.IssuerField
 import com.neoterux.easyfact.testing.SyntheticIdNumbers
@@ -43,6 +44,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
@@ -73,8 +75,12 @@ class IssuerRig {
 
     private val created = mutableListOf<ViewModel>()
 
-    fun hub(): SetupHubViewModel =
-        SetupHubViewModel(MutableStateFlow(Environment.TEST), repository.observeReadiness()).also { created += it }
+    fun hub(): SetupHubViewModel = hubViewModelOver(
+        readinessOver(
+            issuerReadiness = repository.observeReadiness(),
+            issuerRuc = repository.observeProfile().map { it?.ruc },
+        ).snapshot,
+    ).also { created += it }
 
     fun form(vault: Flow<VaultState> = MutableStateFlow<VaultState>(VaultState.Empty)): IssuerFormViewModel =
         IssuerFormViewModel(repository, vault, Logger(sink)).also { created += it }

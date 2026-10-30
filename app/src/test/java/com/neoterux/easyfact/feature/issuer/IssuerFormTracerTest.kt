@@ -19,6 +19,7 @@ package com.neoterux.easyfact.feature.issuer
 
 import com.neoterux.easyfact.R
 import com.neoterux.easyfact.feature.setup.ui.SetupItem
+import com.neoterux.easyfact.invoicing.setup.ItemState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -58,11 +59,11 @@ class IssuerFormTracerTest {
     fun aFreshDatabaseShowsAnIncompleteIssuerRowBeforeTheEnvironmentRow() = runTest {
         val state = rig.hub().uiState.awaitState { it.environment != null }
 
-        assertEquals(listOf(SetupItem.ISSUER, SetupItem.CERTIFICATE, SetupItem.SEQUENTIALS, SetupItem.ENVIRONMENT), state.rows.map { it.item })
+        assertEquals(listOf(SetupItem.ISSUER, SetupItem.CERTIFICATE, SetupItem.SEQUENTIALS, SetupItem.ENVIRONMENT, SetupItem.CLOCK), state.rows.map { it.item })
         val row = state.rows.first()
         assertEquals(R.string.setup_row_issuer, row.title)
         assertEquals(R.string.issuer_status_incomplete, row.status)
-        assertEquals(false, row.passed)
+        assertEquals(ItemState.FAIL, row.state)
     }
 
     @Test
@@ -85,7 +86,7 @@ class IssuerFormTracerTest {
         assertEquals(false, row.accountingRequired)
         assertEquals("NONE", row.rimpeLegend)
         val issuerRow = hub.uiState
-            .awaitState { state -> state.rows.any { it.item == SetupItem.ISSUER && it.passed == true } }
+            .awaitState { state -> state.rows.any { it.item == SetupItem.ISSUER && it.state == ItemState.PASS } }
             .rows.first { it.item == SetupItem.ISSUER }
         assertEquals(R.string.issuer_status_complete, issuerRow.status)
     }

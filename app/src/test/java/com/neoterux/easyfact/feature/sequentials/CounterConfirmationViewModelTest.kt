@@ -28,12 +28,14 @@ import com.neoterux.easyfact.feature.sequentials.ui.CounterConfirmationViewModel
 import com.neoterux.easyfact.feature.sequentials.ui.counterConfirmationExplanation
 import com.neoterux.easyfact.feature.sequentials.ui.counterConfirmationTitle
 import com.neoterux.easyfact.feature.sequentials.ui.sequentialErrorText
-import com.neoterux.easyfact.feature.setup.ui.CounterReview
+import com.neoterux.easyfact.feature.setup.domain.CounterReview
+import com.neoterux.easyfact.feature.setup.ui.RowDetail
 import com.neoterux.easyfact.feature.setup.ui.SetupItem
 import com.neoterux.easyfact.feature.setup.ui.SetupRowUi
 import com.neoterux.easyfact.invoicing.result.Outcome
 import com.neoterux.easyfact.invoicing.setup.CorrectionError
 import com.neoterux.easyfact.invoicing.setup.CounterKey
+import com.neoterux.easyfact.invoicing.setup.ItemState
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -307,7 +309,7 @@ class CounterConfirmationViewModelTest {
             .rows.sequentials()
 
         assertEquals(R.string.sequentials_status_review, row.status)
-        assertEquals(false, row.passed)
+        assertEquals(ItemState.FAIL, row.state)
         assertEquals(CounterReview(counterB, highestKnown = 10), row.review)
     }
 
@@ -322,9 +324,9 @@ class CounterConfirmationViewModelTest {
         val row = rig.hubViewModel().uiState.settle { state -> state.rows.any { it.item == SetupItem.SEQUENTIALS } }
             .rows.sequentials()
 
-        assertEquals(R.string.sequentials_status_next, row.status)
-        assertEquals(listOf("001-001-000000006"), row.statusArgs)
-        assertEquals(true, row.passed)
+        assertEquals(R.string.readiness_word_ready, row.status)
+        assertEquals(RowDetail.Text(R.string.sequentials_status_next, listOf("001-001-000000006")), row.detail)
+        assertEquals(ItemState.PASS, row.state)
         assertNull(row.review)
     }
 
@@ -339,15 +341,15 @@ class CounterConfirmationViewModelTest {
         vm.onInput("11")
         vm.confirm()
         vm.finished()
-        val row = hub.uiState.settle { state -> state.rows.sequentialsOrNull()?.passed == true }.rows.sequentials()
+        val row = hub.uiState.settle { state -> state.rows.sequentialsOrNull()?.state == ItemState.PASS }.rows.sequentials()
 
-        assertEquals(R.string.sequentials_status_next, row.status)
-        assertEquals(listOf("001-002-000000011"), row.statusArgs)
+        assertEquals(R.string.readiness_word_ready, row.status)
+        assertEquals(RowDetail.Text(R.string.sequentials_status_next, listOf("001-002-000000011")), row.detail)
         assertNull(row.review)
     }
 
     @Test
-    fun aGapOrAnExhaustedCounterAsksForReviewWithoutOpeningTheConfirmation() = runTest {
+    fun aGapAsksForReviewAsAWarningWithoutOpeningTheConfirmation() = runTest {
         rig.saveIssuer(establishment = "001", emissionPoint = "002")
         rig.database.configure(counterB, lastUsed = 8)
         rig.database.issueUpTo(counterB, upTo = 5)
@@ -357,7 +359,8 @@ class CounterConfirmationViewModelTest {
             .rows.sequentials()
 
         assertEquals(R.string.sequentials_status_review, row.status)
-        assertEquals(false, row.passed)
+        // The readiness evaluator treats an unacknowledged gap as a soft warning (D-22), no longer as a failure.
+        assertEquals(ItemState.WARN, row.state)
         assertNull(row.review)
     }
 
@@ -368,9 +371,9 @@ class CounterConfirmationViewModelTest {
         // The sequentials screen raises the counter to the ledger maximum; the startup report is not re-run.
         assertTrue(rig.setup.save(counterB, newLastUsed = 10, gapConfirmed = false) is Outcome.Ok)
 
-        val row = rig.hubViewModel().uiState.settle { state -> state.rows.sequentialsOrNull()?.passed == true }.rows.sequentials()
+        val row = rig.hubViewModel().uiState.settle { state -> state.rows.sequentialsOrNull()?.state == ItemState.PASS }.rows.sequentials()
 
-        assertEquals(true, row.passed)
+        assertEquals(ItemState.PASS, row.state)
         assertNull(row.review)
         assertNotEquals(R.string.sequentials_status_review, row.status)
     }
