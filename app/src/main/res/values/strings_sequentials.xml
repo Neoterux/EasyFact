@@ -1,0 +1,49 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
+    <!--
+        Sequentials feature strings (SETUP-13). Spanish (Ecuador), "usted" register. The copy follows
+        04-UI-SPEC screen S6 and the Copywriting Contract; SetupStringsTest gates this file.
+    -->
+
+    <!-- Setup hub row -->
+    <string name="setup_row_sequentials">Numeración</string>
+    <string name="sequentials_status_needs_issuer">Primero el emisor</string>
+    <string name="sequentials_status_not_configured">Pendiente</string>
+    <string name="sequentials_status_next">Próxima factura: %1$s</string>
+    <string name="sequentials_status_review">Revisar numeración</string>
+
+    <!-- Screen -->
+    <string name="sequentials_title">Numeración</string>
+    <string name="sequentials_counter_words">Factura · establecimiento %1$s · punto de emisión %2$s · %3$s</string>
+    <string name="sequentials_field_label">Último número usado</string>
+    <string name="sequentials_field_help">Escriba 0 si es su primera factura.</string>
+    <string name="sequentials_preview_label">Su próxima factura será</string>
+    <string name="sequentials_current">Último número usado: %1$d. Próximo: %2$d.</string>
+    <string name="sequentials_not_configured">Esta numeración todavía no está configurada.</string>
+    <string name="sequentials_issuer_note">Si cambia el establecimiento o el punto de emisión en los datos del emisor, se usará otra numeración y esta se conserva.</string>
+    <string name="sequentials_save">Guardar numeración</string>
+    <string name="sequentials_saved">Numeración guardada.</string>
+    <string name="sequentials_no_issuer">Primero complete los datos del emisor.</string>
+    <string name="sequentials_open_issuer">Completar datos del emisor</string>
+
+    <!-- Gap confirmation dialog -->
+    <string name="sequentials_gap_title">¿Dejar números sin usar?</string>
+    <plurals name="sequentials_gap_body">
+        <item quantity="one">Quedará sin usar %1$d número. Una vez que emita facturas no podrá recuperarlo.</item>
+        <item quantity="many">Quedarán sin usar %1$d números. Una vez que emita facturas no podrá recuperarlos.</item>
+        <item quantity="other">Quedarán sin usar %1$d números. Una vez que emita facturas no podrá recuperarlos.</item>
+    </plurals>
+    <string name="sequentials_gap_change">Cambiar el número</string>
+    <string name="sequentials_gap_confirm">Guardar y dejar %1$d sin usar</string>
+
+    <!-- Input, edit and save errors: one string each, none shows a code or an exception -->
+    <string name="sequentials_error_empty">Escriba el último número usado. Escriba 0 si es su primera factura.</string>
+    <string name="sequentials_error_not_digits">Escriba solo números.</string>
+    <string name="sequentials_error_too_many_digits">Use como máximo 9 números.</string>
+    <string name="sequentials_error_exhausted">Con ese número no quedaría ninguno para la próxima factura. Escriba uno menor.</string>
+    <string name="sequentials_error_out_of_range">Escriba un número entre 0 y 999999998.</string>
+    <string name="sequentials_error_below_issued">No puede ser menor que %1$d, el último número que ya se usó.</string>
+    <string name="sequentials_error_lower_after_issue">Ya emitió facturas con esta numeración: el número no puede bajar de %1$d.</string>
+    <string name="sequentials_error_conflict">La numeración cambió mientras la guardaba. Revise el número e inténtelo de nuevo.</string>
+    <string name="sequentials_error_rolled_back">No se pudo guardar la numeración. Inténtelo de nuevo.</string>
+    <string name="sequentials_error_gap_unconfirmed">Confirme que quiere dejar números sin usar, o cambie el número.</string>
+</resources>

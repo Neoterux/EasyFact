@@ -23,6 +23,9 @@ import androidx.lifecycle.viewModelScope
 import com.neoterux.easyfact.R
 import com.neoterux.easyfact.data.repository.EnvironmentRepository
 import com.neoterux.easyfact.data.repository.IssuerRepository
+import com.neoterux.easyfact.feature.sequentials.domain.ActiveCounter
+import com.neoterux.easyfact.feature.sequentials.domain.ActiveCounterState
+import com.neoterux.easyfact.feature.sequentials.domain.CounterSetup
 import com.neoterux.easyfact.feature.vault.domain.CertificateVault
 import com.neoterux.easyfact.feature.vault.domain.VaultState
 import com.neoterux.easyfact.invoicing.mapping.Environment
@@ -45,13 +48,15 @@ enum class SetupItem { ISSUER, CERTIFICATE, SEQUENTIALS, ENVIRONMENT }
 
 /**
  * One row of the setup hub: what it is, its title, its status text and whether it passes.
- * [passed] is `null` while the row has nothing to judge.
+ * [passed] is `null` while the row has nothing to judge. [statusArgs] fill the placeholders of [status], for a
+ * status that names a value, such as the next sequential.
  */
 data class SetupRowUi(
     val item: SetupItem,
     @StringRes val title: Int,
     @StringRes val status: Int,
     val passed: Boolean?,
+    val statusArgs: List<String> = emptyList(),
 )
 
 /** The setup hub's state. [environment] is `null` until the repository has answered. */
@@ -72,6 +77,7 @@ class SetupHubViewModel internal constructor(
     issuerReadiness: Flow<IssuerReadiness>,
     vaultState: Flow<VaultState> = flowOf(VaultState.Empty),
     clock: Clock = Clock.systemUTC(),
+    @Suppress("UNUSED_PARAMETER") counter: Flow<ActiveCounterState> = flowOf(ActiveCounterState.NoIssuer),
 ) : ViewModel() {
 
     @Inject
@@ -80,7 +86,15 @@ class SetupHubViewModel internal constructor(
         issuerRepository: IssuerRepository,
         vault: CertificateVault,
         clock: Clock,
-    ) : this(environmentRepository.activeEnvironment, issuerRepository.observeReadiness(), vault.state, clock)
+        activeCounter: ActiveCounter,
+        counterSetup: CounterSetup,
+    ) : this(
+        environmentRepository.activeEnvironment,
+        issuerRepository.observeReadiness(),
+        vault.state,
+        clock,
+        activeCounter.observe(counterSetup),
+    )
 
     val uiState: StateFlow<SetupHubUiState> = combine(activeEnvironment, issuerReadiness, vaultState) { environment, issuer, stored ->
         val certificate = certificateRow(stored, clock)
