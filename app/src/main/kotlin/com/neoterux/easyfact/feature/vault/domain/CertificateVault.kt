@@ -148,6 +148,14 @@ class CertificateVault @Inject constructor(
      */
     suspend fun sweepOrphans() = mutex.withLock { sweepLocked() }
 
+    /** Stub for the RED commit of plan 04-20. */
+    suspend fun refreshKeyHealth() = Unit
+
+    /** Stub for the RED commit of plan 04-20. */
+    @Suppress("UNUSED_PARAMETER")
+    suspend fun reenterPassword(password: CharArray, mode: ProtectionMode, pin: CharArray?): Outcome<CertificateSummary, VaultError> =
+        Outcome.Err(VaultError.NoCertificate)
+
     private suspend fun inspectLocked(bytes: ByteArray, password: CharArray): Outcome<List<CertificateCandidate>, VaultError> {
         val ruc = try {
             issuerDao.get()?.ruc
