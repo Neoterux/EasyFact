@@ -19,15 +19,21 @@ package com.neoterux.easyfact.testing
 
 import org.bouncycastle.asn1.ASN1Encodable
 import org.bouncycastle.asn1.ASN1ObjectIdentifier
+import org.bouncycastle.asn1.DERNull
 import org.bouncycastle.asn1.DERPrintableString
 import org.bouncycastle.asn1.DERSequence
 import org.bouncycastle.asn1.DERUTF8String
 import org.bouncycastle.asn1.x500.X500Name
 import org.bouncycastle.asn1.x500.X500NameBuilder
+import org.bouncycastle.asn1.pkcs.MacData
+import org.bouncycastle.asn1.pkcs.Pfx
 import org.bouncycastle.asn1.x500.style.BCStyle
+import org.bouncycastle.asn1.x509.AlgorithmIdentifier
+import org.bouncycastle.asn1.x509.DigestInfo
 import org.bouncycastle.asn1.x509.Extension
 import org.bouncycastle.asn1.x509.GeneralName
 import org.bouncycastle.asn1.x509.GeneralNames
+import org.bouncycastle.asn1.x509.KeyUsage
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder
 import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
@@ -217,7 +223,7 @@ object SyntheticCertificates {
      * wants the certificate to carry, valid or not; it must be non-null unless [placement] is
      * [RucPlacement.NONE]. Each identity gets a random serial, so several can share one store.
      *
-     * [keyUsage] is accepted here and wired in a later step.
+     * [keyUsage] adds a critical `keyUsage` extension, or none for [KeyUsageSpec.ABSENT].
      */
     fun signingIdentity(
         holderName: String,
@@ -243,6 +249,12 @@ object SyntheticCertificates {
             keyPair.public,
         )
         if (ruc != null) addRucExtension(builder, ruc, placement)
+        when (keyUsage) {
+            KeyUsageSpec.ABSENT -> Unit
+            KeyUsageSpec.DIGITAL_SIGNATURE -> builder.addExtension(Extension.keyUsage, true, KeyUsage(KeyUsage.digitalSignature))
+            KeyUsageSpec.NON_REPUDIATION -> builder.addExtension(Extension.keyUsage, true, KeyUsage(KeyUsage.nonRepudiation))
+            KeyUsageSpec.KEY_ENCIPHERMENT_ONLY -> builder.addExtension(Extension.keyUsage, true, KeyUsage(KeyUsage.keyEncipherment))
+        }
         val holder = builder.build(JcaContentSignerBuilder("SHA256withRSA").build(keyPair.private))
         return SyntheticIdentity(keyPair.private, JcaX509CertificateConverter().getCertificate(holder))
     }
@@ -319,7 +331,16 @@ object SyntheticCertificates {
         password: CharArray,
         encoding: Pkcs12Encoding,
         alias: String = "signing",
-    ): ByteArray {
+    ): ByteArray = withEncoding(encoding) {
+        val store = KeyStore.getInstance("PKCS12").apply {
+            load(null, null)
+            setKeyEntry(alias, identity.privateKey, password, arrayOf(identity.certificate))
+        }
+        ByteArrayOutputStream().also { store.store(it, password) }.toByteArray()
+    }
+
+    /** Runs [block] with the JVM-wide PKCS#12 algorithms [encoding] names, restoring the previous values afterwards. */
+    private fun <T> withEncoding(encoding: Pkcs12Encoding, block: () -> T): T {
         val names = listOf(KEY_PROTECTION, CERT_PROTECTION, MAC_ALGORITHM)
         val previous = names.associateWith { Security.getProperty(it) }
         try {
@@ -328,11 +349,7 @@ object SyntheticCertificates {
                 Security.setProperty(CERT_PROTECTION, "PBEWithSHA1AndRC2_40")
                 Security.setProperty(MAC_ALGORITHM, "HmacPBESHA1")
             }
-            val store = KeyStore.getInstance("PKCS12").apply {
-                load(null, null)
-                setKeyEntry(alias, identity.privateKey, password, arrayOf(identity.certificate))
-            }
-            return ByteArrayOutputStream().also { store.store(it, password) }.toByteArray()
+            return block()
         } finally {
             for ((name, value) in previous) Security.setProperty(name, value ?: "")
         }
@@ -348,13 +365,38 @@ object SyntheticCertificates {
         entries: List<Pkcs12Entry>,
         password: CharArray,
         encoding: Pkcs12Encoding,
-    ): ByteArray {
-        val first = entries.filterIsInstance<Pkcs12Entry.Key>().first()
-        return pkcs12(first.identity, password, encoding, first.alias)
+    ): ByteArray = withEncoding(encoding) {
+        val store = KeyStore.getInstance("PKCS12").apply { load(null, null) }
+        for (entry in entries) {
+            when (entry) {
+                is Pkcs12Entry.Key ->
+                    store.setKeyEntry(entry.alias, entry.identity.privateKey, password, arrayOf(entry.identity.certificate))
+                is Pkcs12Entry.CertificateOnly -> store.setCertificateEntry(entry.alias, entry.certificate)
+            }
+        }
+        ByteArrayOutputStream().also { store.store(it, password) }.toByteArray()
     }
 
-    /** Placeholder until the MAC rewrite is implemented. */
-    fun withMacAlgorithm(store: ByteArray, oid: String): ByteArray = store
+    /**
+     * A copy of [store] whose MAC algorithm identifier is replaced by [oid] (parameters `NULL`),
+     * with the MAC value, salt and iteration count left as they were, re-encoded as DER.
+     *
+     * The result is deliberately invalid: nothing can verify a MAC under an algorithm it was not
+     * computed with, and the JDK refuses it ([PBMAC1_OID] and [UNKNOWN_MAC_OID] were both measured
+     * to raise an `IOException` on JDK 25). It exists to prove the PKCS#12 classifier (plan 04-06)
+     * on the JVM. How Android API 31 treats a real PBMAC1 store is open question Q7 and is settled
+     * on a device, not here.
+     */
+    fun withMacAlgorithm(store: ByteArray, oid: String): ByteArray {
+        val pfx = Pfx.getInstance(store)
+        val macData = pfx.macData ?: error("the store carries no MAC")
+        val replaced = MacData(
+            DigestInfo(AlgorithmIdentifier(ASN1ObjectIdentifier(oid), DERNull.INSTANCE), macData.mac.digest),
+            macData.salt,
+            macData.iterationCount.toInt(),
+        )
+        return Pfx(pfx.authSafe, replaced).getEncoded("DER")
+    }
 
     private fun issuerName(shape: IssuerShape): X500Name {
         val builder = X500NameBuilder(BCStyle.INSTANCE)
