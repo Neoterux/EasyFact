@@ -18,6 +18,7 @@
 package com.neoterux.easyfact.data.local
 
 import androidx.room3.Room
+import androidx.room3.useReaderConnection
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.neoterux.easyfact.data.local.issuer.IssuerProfileEntity
 import com.neoterux.easyfact.data.local.setup.SetupAckEntity
@@ -104,6 +105,20 @@ class SchemaRoundTripTest {
         val bare = issuer.copy(tradeName = null, specialTaxpayerNumber = null, withholdingAgentNumber = null, providerRuc = null)
         dao.upsert(bare)
         assertEquals(bare, dao.get())
+    }
+
+    @Test
+    fun theIssuerTableHasNoProviderRucColumn() = runBlocking {
+        val columns = db.useReaderConnection { connection ->
+            connection.usePrepared("PRAGMA table_info(issuer_profile)") { statement ->
+                buildList {
+                    while (statement.step()) add(statement.getText(1))
+                }
+            }
+        }
+
+        assertTrue("issuer_profile has no columns: $columns", columns.contains("ruc"))
+        assertFalse("provider_ruc column still present: $columns", columns.contains("provider_ruc"))
     }
 
     @Test
