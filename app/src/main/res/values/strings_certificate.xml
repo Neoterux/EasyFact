@@ -41,6 +41,7 @@
     <string name="certificate_check_ok">Todo en orden: su certificado se abrió correctamente.</string>
     <string name="certificate_check_action">Comprobar acceso</string>
     <string name="certificate_check_busy">Comprobando…</string>
+    <string name="certificate_upgrade_done">Listo: ahora su certificado se abre con el bloqueo de pantalla del teléfono.</string>
 
     <!-- Entry of the PIN or the password (SecretEntry dialog) -->
     <string name="secret_entry_title_pin">Escriba su PIN</string>

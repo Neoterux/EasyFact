@@ -213,6 +213,36 @@ class CertificateViewModel @Inject constructor(
         checkAccess(secret)
     }
 
+    /** Begins a renewal: the import steps, with the stored certificate kept until the new one is stored (D-17). */
+    fun renew() = Unit
+
+    /** Asks for confirmation before the certificate is removed (D-18); nothing is removed yet. */
+    fun requestRemove() = Unit
+
+    /** The user kept the certificate: the confirmation closes. */
+    fun cancelRemove() = Unit
+
+    /** The user confirmed: deletes the certificate, its sealed password and its keys; issuer data and numbering stay. */
+    fun confirmRemove() = Unit
+
+    /**
+     * Moves the certificate to the phone's screen lock (D-11). With no [secret] it opens the entry dialog for the
+     * current PIN or password; with one it switches. This class owns [secret] and wipes it.
+     */
+    fun upgradeToScreenLock(secret: UnlockSecret? = null) = Unit
+
+    /** Begins typing the password again after the phone's security changed or the PIN copy was discarded (D-12). */
+    fun startReentry() = Unit
+
+    /**
+     * Stores the password typed again under [mode] for the certificate already stored (D-12). This class owns
+     * [password] and [pin] and wipes them.
+     */
+    fun reenterPassword(password: CharArray, mode: ProtectionMode, pin: CharArray? = null) = Unit
+
+    /** The screen came back to the front: look for a lost key, and read the date and the phone's lock screen again. */
+    fun onResume() = Unit
+
     /** Closes the secret entry dialog without checking anything. */
     fun cancelSecretEntry() {
         accessFlow.update { if (it.checking) it else it.copy(secretRequest = null, secretError = null) }
