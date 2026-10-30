@@ -43,6 +43,15 @@ object UrlHostScan {
      */
     val ALLOWED_HOSTS: List<String> = listOf(
         "developer.android.com",
+        // The three below appeared when the Phase 4 stack (Compose, Room 3, Kotlin reflection
+        // support) joined the release dex. Each is a bug-report or feedback link inside a library
+        // exception or log message, read by a developer and never opened or requested by the app.
+        // Jetpack Compose runtime: "report to Google or use https://goo.gle/compose-feedback".
+        "goo.gle",
+        // Room 3 coroutine connection pool: "report this issue at https://issuetracker.google.com/...".
+        "issuetracker.google.com",
+        // Kotlin reflection: "Please follow/upvote https://youtrack.jetbrains.com/issue/KT-55980".
+        "youtrack.jetbrains.com",
     )
 
     /**

@@ -91,17 +91,16 @@ object DependencyPolicy {
     )
 
     /**
-     * What the `:app` shipping runtime classpaths carry today, and nothing speculative. The
-     * View-based UI stack (appcompat, material) is still present and will be replaced by Compose;
-     * the two single modules are the only things material and androidx pull in outside `androidx`,
-     * `org.jetbrains` and `com.google.android.material`. Hilt brings `com.google.dagger` and the
-     * JSR-330 and nullness annotation modules below. Add a group here only as a deliberate,
-     * reviewed dependency decision (AGENTS.md section 2.4).
+     * What the `:app` shipping runtime classpaths carry today, and nothing speculative. The UI stack
+     * is Jetpack Compose with Material 3, Navigation 3, Room 3 and kotlinx-serialization, which
+     * live under `androidx` and `org.jetbrains`. Hilt brings `com.google.dagger` and the JSR-330 and
+     * nullness annotation modules below; androidx brings the two single guava and errorprone
+     * modules. Add a group here only as a deliberate, reviewed dependency decision (AGENTS.md
+     * section 2.4).
      */
     val APP_ALLOWED: List<String> = listOf(
         "androidx",
         "org.jetbrains",
-        "com.google.android.material",
         "com.google.errorprone:error_prone_annotations",
         "com.google.guava:listenablefuture",
         // Hilt and Dagger runtime and their annotation processor support (AGENTS.md section 3, DI).

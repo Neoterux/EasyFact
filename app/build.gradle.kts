@@ -120,10 +120,7 @@ dependencies {
     implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.core)
-    // The View-based dependencies stay until the XML theme is replaced (plan 04-17 removes them).
-    implementation(libs.androidx.appcompat)
     implementation(libs.androidx.core.ktx)
-    implementation(libs.material)
     implementation(project(":core:invoicing"))
     ksp(libs.androidx.room3.compiler)
     ksp(libs.hilt.compiler)

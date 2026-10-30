@@ -66,7 +66,7 @@ class DependencyPolicyTest {
             "org.jetbrains.kotlin:kotlin-stdlib",
             "org.jetbrains.kotlinx:kotlinx-coroutines-core",
             "org.jetbrains:annotations",
-            "com.google.android.material:material",
+            "androidx.compose.material3:material3",
             "com.google.errorprone:error_prone_annotations",
             "com.google.guava:listenablefuture",
             ":core:invoicing",
@@ -315,6 +315,14 @@ class DependencyPolicyTest {
         assertEquals(bundled.map { "DENIED $it" }.sorted(), appViolations(*bundled))
         // The platform-backed driver is the same group and stays allowed.
         assertEquals(emptyList<String>(), appViolations("androidx.sqlite:sqlite", "androidx.sqlite:sqlite-framework"))
+    }
+
+    @Test
+    fun theViewBasedMaterialStackIsNoLongerAllowlisted() {
+        assertEquals(
+            listOf("NOT ALLOWLISTED com.google.android.material:material"),
+            appViolations("com.google.android.material:material"),
+        )
     }
 
     @Test
