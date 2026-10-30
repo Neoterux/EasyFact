@@ -19,23 +19,50 @@ package com.neoterux.easyfact.invoicing.setup
 
 import java.time.Duration
 import java.time.Instant
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
 
 /** Result of comparing the SRI server clock with the device clock (SETUP-16). */
 sealed interface ClockState {
 
-    /** The absolute difference is within the threshold. */
-    data class Within(val skew: Duration) : ClockState
+    /** The signed difference, server minus device. */
+    val skew: Duration
 
-    /** The absolute difference is above the threshold. */
-    data class Skewed(val skew: Duration) : ClockState
+    /** The absolute difference is within [ClockSkew.THRESHOLD_SECONDS]. */
+    data class Within(override val skew: Duration) : ClockState
+
+    /** The absolute difference is above [ClockSkew.THRESHOLD_SECONDS]. */
+    data class Skewed(override val skew: Duration) : ClockState
 }
 
-/** Placeholder for the red phase. */
+/**
+ * Device clock against the SRI server's HTTP `Date` header (D-05, D-06, SETUP-16).
+ *
+ * The header is only a convenience reading: a missing or unparsable value yields `null` here and the
+ * readiness row degrades to NOT_CHECKED; it can neither block nor unblock issuing (threat T-04-12).
+ */
 object ClockSkew {
 
+    /** D-06: a difference strictly greater than two minutes, in either direction, is skewed. */
     const val THRESHOLD_SECONDS = 120L
 
-    fun parseHttpDate(value: String?): Instant? = null
+    private val THRESHOLD: Duration = Duration.ofSeconds(THRESHOLD_SECONDS)
 
-    fun classify(server: Instant, device: Instant): ClockState = ClockState.Within(Duration.ZERO)
+    /** Reads an RFC 1123 date such as `Thu, 29 Oct 2026 19:29:08 GMT`, or `null` when absent or unreadable. */
+    fun parseHttpDate(value: String?): Instant? {
+        if (value.isNullOrBlank()) return null
+        return try {
+            DateTimeFormatter.RFC_1123_DATE_TIME.parse(value.trim(), Instant::from)
+        } catch (_: DateTimeParseException) {
+            null
+        }
+    }
+
+    /** Classifies the signed difference `server - device`; exactly [THRESHOLD_SECONDS] is still within. */
+    fun classify(server: Instant, device: Instant): ClockState {
+        val skew = Duration.between(device, server)
+        // Duration.abs() is JDK 18+, absent from the portable subset.
+        val magnitude = if (skew.isNegative) skew.negated() else skew
+        return if (magnitude > THRESHOLD) ClockState.Skewed(skew) else ClockState.Within(skew)
+    }
 }
