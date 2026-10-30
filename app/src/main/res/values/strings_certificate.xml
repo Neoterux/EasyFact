@@ -38,6 +38,7 @@
     <string name="certificate_mode_pin">un PIN de la aplicación</string>
     <string name="certificate_mode_ask">la contraseña, que se pide cada vez</string>
     <string name="certificate_notice_saved">Su certificado quedó guardado.</string>
+    <string name="certificate_check_ok">Todo en orden: su certificado se abrió correctamente.</string>
 
     <!-- Import steps -->
     <string name="import_cancel">Cancelar importación</string>

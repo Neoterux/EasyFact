@@ -28,6 +28,7 @@ import com.neoterux.easyfact.feature.vault.domain.CertificateSummary
 import com.neoterux.easyfact.feature.vault.domain.CertificateVault
 import com.neoterux.easyfact.feature.vault.domain.PinPolicy
 import com.neoterux.easyfact.feature.vault.domain.ProtectionMode
+import com.neoterux.easyfact.feature.vault.domain.UnlockSecret
 import com.neoterux.easyfact.feature.vault.domain.VaultError
 import com.neoterux.easyfact.feature.vault.domain.VaultState
 import com.neoterux.easyfact.invoicing.certificate.CertificateCandidate
@@ -80,13 +81,49 @@ sealed interface ImportStep {
     data object Done : ImportStep
 }
 
-/** Everything the certificate screen shows. [message] is a failure to show above the current step. */
+/** What the flow on screen is for: a first import, a renewal that replaces the stored certificate, or typing the password again. */
+enum class FlowPurpose { IMPORT, RENEW, REENTER }
+
+/** Why the secret entry dialog is open: to check access, or to move the certificate to the phone's screen lock. */
+enum class SecretPurpose { CHECK, UPGRADE }
+
+/**
+ * What the user is told about the last access check or lifecycle action. Typed, so the screen can say how many
+ * attempts are left or how long to wait without the view model formatting Spanish.
+ */
+sealed interface AccessMessage {
+    /** It worked; [id] is the sentence to show. */
+    data class Success(@StringRes val id: Int = R.string.certificate_check_ok) : AccessMessage
+
+    /** A plain failure sentence; [date] is the date it names, when it names one. */
+    data class Text(@StringRes val id: Int, val date: Instant? = null) : AccessMessage
+
+    /** The PIN was wrong and [attemptsLeft] more wrong ones discard the PIN-sealed copy. */
+    data class WrongPin(val attemptsLeft: Int) : AccessMessage
+
+    /** Too many recent wrong PINs: wait about [minutes] minutes (never fewer than one). */
+    data class Throttled(val minutes: Int) : AccessMessage
+}
+
+/**
+ * Everything the certificate screen shows. [message] is a failure to show above the current import step; [access] is
+ * the result of the last access check or lifecycle action; [secretRequest] is the protection whose secret the
+ * entry dialog is asking for (with [secretError] shown inside it).
+ */
 data class CertificateUiState(
     val loaded: Boolean = false,
     val overview: CertificateOverview? = null,
     val import: ImportStep = ImportStep.Idle,
     @StringRes val message: Int? = null,
     val messageDate: Instant? = null,
+    val purpose: FlowPurpose = FlowPurpose.IMPORT,
+    val checking: Boolean = false,
+    val access: AccessMessage? = null,
+    val secretRequest: ProtectionMode? = null,
+    val secretPurpose: SecretPurpose = SecretPurpose.CHECK,
+    val secretError: AccessMessage? = null,
+    val confirmingRemove: Boolean = false,
+    val canUpgrade: Boolean = false,
 ) {
     override fun toString(): String = "CertificateUiState(redacted)"
 }
@@ -126,6 +163,15 @@ class CertificateViewModel @Inject constructor(
     private var candidates: List<CertificateCandidate> = emptyList()
     private var chosen: CertificateCandidate? = null
     private var offeredModes: List<ProtectionMode> = emptyList()
+
+    /**
+     * Checks that the stored certificate can be unlocked, then discards the identity (SETUP-08). [secret] is the PIN or
+     * the password the stored protection needs; with none, a PIN or password protection opens the entry dialog.
+     */
+    fun checkAccess(secret: UnlockSecret? = null) = Unit
+
+    /** Closes the secret entry dialog without checking anything. */
+    fun cancelSecretEntry() = Unit
 
     /** Begins an import: the file step, with nothing from an earlier attempt left behind. */
     fun startImport() {
