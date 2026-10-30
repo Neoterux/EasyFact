@@ -20,9 +20,10 @@ package com.neoterux.easyfact.data.local.setup
 import androidx.room3.ColumnInfo
 import androidx.room3.Dao
 import androidx.room3.Entity
+import androidx.room3.Insert
+import androidx.room3.OnConflictStrategy
 import androidx.room3.PrimaryKey
 import androidx.room3.Query
-import androidx.room3.Upsert
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -41,7 +42,13 @@ interface SetupAckDao {
     @Query("SELECT * FROM setup_ack")
     fun observeAll(): Flow<List<SetupAckEntity>>
 
-    @Upsert
+    /**
+     * Writes the whole row, replacing any existing one. A conflict-replacing insert rather than an upsert
+     * annotation: the upsert adapter recognises a key conflict by the driver's exception message, which the
+     * host-JVM test stubs of the platform exception class discard, so a second write could not be tested off
+     * a device. Every column is always written, so the two are equivalent for this table.
+     */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(row: SetupAckEntity)
 
     @Query("DELETE FROM setup_ack WHERE item = :item")
