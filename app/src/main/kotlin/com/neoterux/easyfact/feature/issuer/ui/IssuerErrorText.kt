@@ -52,7 +52,6 @@ private fun requiredText(field: IssuerField): Int = when (field) {
     IssuerField.HEAD_OFFICE_ADDRESS -> R.string.issuer_error_required_address
     IssuerField.ESTABLISHMENT -> R.string.issuer_error_required_establishment
     IssuerField.EMISSION_POINT -> R.string.issuer_error_required_emission_point
-    IssuerField.PROVIDER_RUC -> R.string.issuer_error_required_provider_ruc
     // Optional fields are never required; the message exists so the mapping stays total.
     IssuerField.TRADE_NAME,
     IssuerField.SPECIAL_TAXPAYER_NUMBER,

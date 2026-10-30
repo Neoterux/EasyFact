@@ -47,7 +47,6 @@ class IssuerRepositoryTest {
     private lateinit var database: AppDatabase
     private lateinit var repository: IssuerRepository
     private val ruc = SyntheticIdNumbers.privateRuc(21)
-    private val providerRuc = SyntheticIdNumbers.privateRuc(22)
 
     @Before
     fun open() {
@@ -67,8 +66,6 @@ class IssuerRepositoryTest {
         legalName: String = "Test Emisor S.A.",
         rimpe: RimpeLegend = RimpeLegend.NONE,
         withholding: String? = null,
-        providerEnabled: Boolean = false,
-        provider: String? = null,
     ) = IssuerForm(
         ruc = ruc,
         legalName = legalName,
@@ -80,8 +77,6 @@ class IssuerRepositoryTest {
         specialTaxpayerNumber = null,
         rimpeLegend = rimpe,
         withholdingAgentNumber = withholding,
-        providerRucEnabled = providerEnabled,
-        providerRuc = provider,
     )
 
     private fun row(rimpe: String = "NONE", issuerRuc: String = ruc) = IssuerProfileEntity(
@@ -164,18 +159,6 @@ class IssuerRepositoryTest {
             readiness,
         )
         assertNull(repository.observeProfile().first())
-    }
-
-    @Test
-    fun theProviderRucIsStoredOnlyWhileTheToggleIsOn() = runTest {
-        repository.save(form(providerEnabled = false, provider = providerRuc))
-        assertNull(database.issuerProfileDao().get()?.providerRuc)
-
-        repository.save(form(providerEnabled = true, provider = providerRuc))
-        assertEquals(providerRuc, database.issuerProfileDao().get()?.providerRuc)
-
-        repository.save(form(providerEnabled = false, provider = providerRuc))
-        assertNull(database.issuerProfileDao().get()?.providerRuc)
     }
 
     @Test

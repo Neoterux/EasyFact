@@ -52,10 +52,10 @@ enum class BuyerIdType(val code: String) {
 /**
  * The issuer, one per install (SETUP-01).
  *
- * [rimpeLegend], [withholdingAgent] and [providerRuc] default to "not applicable": the legend is
- * [RimpeLegend.NONE], the withholding-agent resolution is absent, and the provider RUC is off (D-19;
- * Phase 4's SETUP-04 toggle sets it). A set [providerRuc] is written as the `RUC Proveedor`
- * `infoAdicional` entry and must be thirteen ASCII digits.
+ * [rimpeLegend] and [withholdingAgent] default to "not applicable": the legend is [RimpeLegend.NONE] and
+ * the withholding-agent resolution is absent. There is no provider-RUC field: every invoice carries the
+ * `RUC Proveedor` `infoAdicional` entry with this issuer's own [ruc] (SRI Resolution NAC-DGERCGC26-00000027,
+ * Annex 26; owner decision LD-5), so there is nothing for a caller to set or to get wrong.
  */
 data class IssuerProfile(
     val ruc: String,
@@ -70,7 +70,6 @@ data class IssuerProfile(
     val specialTaxpayerNumber: String? = null,
     val rimpeLegend: RimpeLegend = RimpeLegend.NONE,
     val withholdingAgent: WithholdingAgentResolution? = null,
-    val providerRuc: String? = null,
 ) {
     override fun toString(): String = "IssuerProfile(redacted)"
 }

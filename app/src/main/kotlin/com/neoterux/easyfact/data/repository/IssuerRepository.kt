@@ -109,8 +109,6 @@ class IssuerRepository @Inject constructor(
                 specialTaxpayerNumber = row.specialTaxpayerNumber,
                 rimpeLegend = legend ?: RimpeLegend.NONE,
                 withholdingAgentNumber = row.withholdingAgentNumber,
-                providerRucEnabled = row.providerRuc != null,
-                providerRuc = row.providerRuc,
             ),
             legendNeedsReview = legend == null,
         )
@@ -127,7 +125,7 @@ class IssuerRepository @Inject constructor(
         specialTaxpayerNumber = profile.specialTaxpayerNumber,
         rimpeLegend = profile.rimpeLegend.name,
         withholdingAgentNumber = profile.withholdingAgent?.number,
-        providerRuc = profile.providerRuc,
+        providerRuc = null,
         updatedAt = updatedAt,
     )
 }

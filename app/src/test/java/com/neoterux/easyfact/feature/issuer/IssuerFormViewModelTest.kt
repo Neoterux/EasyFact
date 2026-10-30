@@ -123,25 +123,6 @@ class IssuerFormViewModelTest {
     }
 
     @Test
-    fun theProviderRucIsStoredOnlyWhileTheToggleIsOnAndRequiredThen() = runTest {
-        val form = loadedForm()
-        form.fillValidIssuer()
-
-        form.onFieldChange(IssuerField.PROVIDER_RUC, IssuerData.providerRuc)
-        assertTrue(form.saveAndSettle().saved)
-        assertNull(rig.database.issuerProfileDao().get()?.providerRuc)
-
-        form.onProviderToggle(true)
-        assertTrue(form.saveAndSettle().saved)
-        assertEquals(IssuerData.providerRuc, rig.database.issuerProfileDao().get()?.providerRuc)
-
-        form.onFieldChange(IssuerField.PROVIDER_RUC, "")
-        val blank = form.saveAndSettle()
-        assertEquals(setOf(IssuerField.PROVIDER_RUC), blank.errors.keys)
-        assertEquals(R.string.issuer_error_required_provider_ruc, blank.errors[IssuerField.PROVIDER_RUC])
-    }
-
-    @Test
     fun theRimpeChoiceIsStoredAsItsName() = runTest {
         val form = loadedForm()
         form.fillValidIssuer()
@@ -187,7 +168,7 @@ class IssuerFormViewModelTest {
 
     @Test
     fun withSeveralRucsOnlyTheNameIsFilledAndDismissingOffersNothingMore() = runTest {
-        val form = rig.form(MutableStateFlow(ready("Test Holder", IssuerData.ruc, IssuerData.providerRuc)))
+        val form = rig.form(MutableStateFlow(ready("Test Holder", IssuerData.ruc, IssuerData.otherRuc)))
         form.uiState.awaitState { it.prefill != null }
         form.acceptPrefill()
         assertEquals("Test Holder", form.uiState.value.fields.legalName)

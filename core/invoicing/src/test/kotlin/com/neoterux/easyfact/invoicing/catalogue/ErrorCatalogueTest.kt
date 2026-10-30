@@ -113,7 +113,6 @@ class ErrorCatalogueTest {
             CatalogueEntry.CONSUMIDOR_FINAL_CAP_EXCEEDED,
         MappingError.TooManyAdditionalFields(15, 16) to CatalogueEntry.TOO_MANY_ADDITIONAL_FIELDS,
         MappingError.PreviewMarkerInDocument("f") to CatalogueEntry.PREVIEW_MARKER_IN_DOCUMENT,
-        MappingError.ProviderRucMalformed to CatalogueEntry.PROVIDER_RUC_MALFORMED,
         MappingError.ConsumidorFinalIdentificationMismatch to CatalogueEntry.CONSUMIDOR_FINAL_IDENTIFICATION_MISMATCH,
     )
 

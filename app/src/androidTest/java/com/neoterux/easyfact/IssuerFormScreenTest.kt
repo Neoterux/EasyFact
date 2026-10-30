@@ -96,23 +96,6 @@ class IssuerFormScreenTest {
     }
 
     @Test
-    fun theProviderFieldIsAbsentWhileTheToggleIsOffAndPresentWhenItIsOn() {
-        val tag = IssuerFormTags.field(IssuerField.PROVIDER_RUC)
-
-        show(IssuerFormUiState(loaded = true))
-        composeRule.onNodeWithTag(tag).assertDoesNotExist()
-    }
-
-    @Test
-    fun theProviderFieldAppearsWhenTheToggleIsOn() {
-        val fields = IssuerFormFields(providerRucEnabled = true)
-
-        show(IssuerFormUiState(fields = fields, loaded = true))
-
-        composeRule.onNodeWithTag(IssuerFormTags.field(IssuerField.PROVIDER_RUC)).performScrollTo().assertIsDisplayed()
-    }
-
-    @Test
     fun theChosenRimpeOptionShowsTheExactLegendTheInvoiceWillCarry() {
         val fields = IssuerFormFields(rimpeLegend = RimpeLegend.EMPRENDEDOR)
 
@@ -129,7 +112,6 @@ class IssuerFormScreenTest {
             onFieldChange = { _, _ -> },
             onAccountingChange = {},
             onRimpeChange = {},
-            onProviderToggle = {},
             onAcceptPrefill = {},
             onDismissPrefill = {},
             onSave = { taps += 1 },

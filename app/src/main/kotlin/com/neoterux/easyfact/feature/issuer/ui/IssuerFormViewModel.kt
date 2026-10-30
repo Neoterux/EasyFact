@@ -51,8 +51,6 @@ data class IssuerFormFields(
     val specialTaxpayerNumber: String = "",
     val rimpeLegend: RimpeLegend = RimpeLegend.NONE,
     val withholdingAgentNumber: String = "",
-    val providerRucEnabled: Boolean = false,
-    val providerRuc: String = "",
 ) {
     override fun toString(): String = "IssuerFormFields(redacted)"
 }
@@ -134,7 +132,6 @@ class IssuerFormViewModel internal constructor(
             IssuerField.EMISSION_POINT -> fields.copy(emissionPoint = value)
             IssuerField.SPECIAL_TAXPAYER_NUMBER -> fields.copy(specialTaxpayerNumber = value)
             IssuerField.WITHHOLDING_AGENT_NUMBER -> fields.copy(withholdingAgentNumber = value)
-            IssuerField.PROVIDER_RUC -> fields.copy(providerRuc = value)
         }
     }
 
@@ -144,14 +141,6 @@ class IssuerFormViewModel internal constructor(
 
     fun onRimpeChange(value: RimpeLegend) = mutableState.update {
         it.copy(fields = it.fields.copy(rimpeLegend = value), legendNeedsReview = false)
-    }
-
-    /** Turning the toggle off keeps what was typed but [save] sends it off, so nothing is stored (SETUP-04). */
-    fun onProviderToggle(value: Boolean) = mutableState.update {
-        it.copy(
-            fields = it.fields.copy(providerRucEnabled = value),
-            errors = if (value) it.errors else it.errors - IssuerField.PROVIDER_RUC,
-        )
     }
 
     /** Fills the RUC (only when the certificate holds exactly one) and the legal name; nothing else is touched. */
@@ -225,8 +214,6 @@ class IssuerFormViewModel internal constructor(
                 specialTaxpayerNumber = form.specialTaxpayerNumber.orEmpty(),
                 rimpeLegend = form.rimpeLegend,
                 withholdingAgentNumber = form.withholdingAgentNumber.orEmpty(),
-                providerRucEnabled = form.providerRucEnabled,
-                providerRuc = form.providerRuc.orEmpty(),
             ),
             legendNeedsReview = stored.legendNeedsReview,
             loaded = true,
@@ -245,8 +232,6 @@ class IssuerFormViewModel internal constructor(
         specialTaxpayerNumber = specialTaxpayerNumber,
         rimpeLegend = rimpeLegend,
         withholdingAgentNumber = withholdingAgentNumber,
-        providerRucEnabled = providerRucEnabled,
-        providerRuc = providerRuc,
     )
 
     private companion object {

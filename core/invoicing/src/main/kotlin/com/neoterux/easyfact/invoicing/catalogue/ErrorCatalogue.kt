@@ -138,7 +138,6 @@ object ErrorCatalogue {
         is MappingError.BuyerGuard -> entryFor(error.error)
         is MappingError.TooManyAdditionalFields -> CatalogueEntry.TOO_MANY_ADDITIONAL_FIELDS
         is MappingError.PreviewMarkerInDocument -> CatalogueEntry.PREVIEW_MARKER_IN_DOCUMENT
-        is MappingError.ProviderRucMalformed -> CatalogueEntry.PROVIDER_RUC_MALFORMED
         is MappingError.ConsumidorFinalIdentificationMismatch -> CatalogueEntry.CONSUMIDOR_FINAL_IDENTIFICATION_MISMATCH
     }
 

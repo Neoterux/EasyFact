@@ -61,8 +61,6 @@ class IssuerProfileTracerTest {
         specialTaxpayerNumber = null,
         rimpeLegend = RimpeLegend.EMPRENDEDOR,
         withholdingAgentNumber = "00012345",
-        providerRucEnabled = false,
-        providerRuc = null,
     )
 
     private fun profile(form: IssuerForm = form()): IssuerProfile = when (val outcome = IssuerProfileValidator.validate(form)) {
@@ -114,7 +112,6 @@ class IssuerProfileTracerTest {
 
         assertEquals(ruc, profile.ruc)
         assertEquals("12345", profile.withholdingAgent?.number)
-        assertNull(profile.providerRuc)
         assertEquals(RimpeLegend.EMPRENDEDOR, profile.rimpeLegend)
         assertEquals("Test Emisor S.A.", profile.legalName)
         assertNull(profile.tradeName)

@@ -219,7 +219,6 @@ class CatalogueEntryTest {
             CatalogueEntry.CONSUMIDOR_FINAL_CAP_EXCEEDED to triple(fixInput, Stage.MAPPING),
             CatalogueEntry.CONSUMIDOR_FINAL_IDENTIFICATION_MISMATCH to triple(fixInput, Stage.MAPPING),
             CatalogueEntry.TOO_MANY_ADDITIONAL_FIELDS to triple(fixInput, Stage.MAPPING),
-            CatalogueEntry.PROVIDER_RUC_MALFORMED to triple(fixInput, Stage.MAPPING),
             CatalogueEntry.WITHHOLDING_AGENT_INVALID to triple(fixInput, Stage.MAPPING),
             CatalogueEntry.PREVIEW_MARKER_IN_DOCUMENT to
                 Triple(Category.ENGINE_BUG, NextAction.EXPORT_DIAGNOSTICS, Stage.MAPPING),

@@ -93,7 +93,7 @@ class IssuerRig {
 /** Synthetic issuer values; the RUC is minted at run time from a placeholder base. */
 object IssuerData {
     val ruc: String = SyntheticIdNumbers.privateRuc(11)
-    val providerRuc: String = SyntheticIdNumbers.privateRuc(12)
+    val otherRuc: String = SyntheticIdNumbers.privateRuc(12)
     const val LEGAL_NAME = "Test Emisor S.A."
     const val ADDRESS = "Av. Siempre Viva 123"
 }
@@ -107,7 +107,6 @@ fun IssuerFormViewModel.fillValidIssuer() {
     onFieldChange(IssuerField.EMISSION_POINT, "001")
     onAccountingChange(false)
     onRimpeChange(RimpeLegend.NONE)
-    onProviderToggle(false)
 }
 
 /**

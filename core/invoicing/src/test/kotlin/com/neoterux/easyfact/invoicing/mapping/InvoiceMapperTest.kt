@@ -72,7 +72,6 @@ internal object MapperFixtures {
         specialTaxpayerNumber: String? = null,
         rimpeLegend: RimpeLegend = RimpeLegend.NONE,
         withholdingAgent: WithholdingAgentResolution? = null,
-        providerRuc: String? = null,
         legalName: String = "Test Emisor S.A.",
     ): IssuerProfile = IssuerProfile(
         ruc = SyntheticIdentifiers.RUC,
@@ -85,7 +84,6 @@ internal object MapperFixtures {
         specialTaxpayerNumber = specialTaxpayerNumber,
         rimpeLegend = rimpeLegend,
         withholdingAgent = withholdingAgent,
-        providerRuc = providerRuc,
     )
 
     fun buyer(

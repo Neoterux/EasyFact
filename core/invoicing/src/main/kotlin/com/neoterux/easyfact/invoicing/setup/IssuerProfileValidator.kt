@@ -32,8 +32,8 @@ import com.neoterux.easyfact.invoicing.text.TextSanitizer
  * What the issuer form holds as the user typed it (SETUP-01..04).
  *
  * Every field is raw text or a typed choice: nothing here is validated, which is the job of
- * [IssuerProfileValidator]. [providerRucEnabled] is the Annex 26 toggle; it lives on the form only and
- * never reaches the engine type, which models "off" as a null `providerRuc`.
+ * [IssuerProfileValidator]. There is no provider-RUC field: the engine writes the issuer's own RUC as
+ * `RUC Proveedor` on every invoice (Annex 26, owner decision LD-5).
  */
 data class IssuerForm(
     val ruc: String,
@@ -46,8 +46,6 @@ data class IssuerForm(
     val specialTaxpayerNumber: String?,
     val rimpeLegend: RimpeLegend,
     val withholdingAgentNumber: String?,
-    val providerRucEnabled: Boolean,
-    val providerRuc: String?,
 ) {
     /** Renders no field: the form holds an identification number, a legal name and an address. */
     override fun toString(): String = "IssuerForm(redacted)"
@@ -63,7 +61,6 @@ enum class IssuerField {
     EMISSION_POINT,
     SPECIAL_TAXPAYER_NUMBER,
     WITHHOLDING_AGENT_NUMBER,
-    PROVIDER_RUC,
 }
 
 /**
@@ -112,7 +109,7 @@ sealed interface IssuerFieldError {
  * Every field is judged and every failure returned at once, in [IssuerField] order, so the form can show
  * each error under its own field. A field yields at most one error. No error carries the entered value.
  *
- * - RUC and the provider RUC go through `IdentificationValidator.validate("04", ...)`.
+ * - The RUC goes through `IdentificationValidator.validate("04", ...)`.
  * - Establishment and emission point are exactly three ASCII digits in `001` to `999`.
  * - Optional fields (trade name, special-taxpayer number, withholding-agent number) that are blank become
  *   `null`, never an empty element (SETUP-01 empty edge).
@@ -120,8 +117,6 @@ sealed interface IssuerFieldError {
  * - The withholding-agent resolution keeps its digits as text and is read by [WithholdingAgentResolution.of]
  *   (SETUP-02).
  * - The RIMPE legend is the [RimpeLegend] enum; free text is not accepted (SETUP-03, D-29).
- * - The provider RUC is `null` when [IssuerForm.providerRucEnabled] is off, whatever was typed, and a valid
- *   thirteen-digit RUC when on (SETUP-04, owner decision Q4).
  */
 object IssuerProfileValidator {
 
@@ -146,7 +141,6 @@ object IssuerProfileValidator {
         val emissionPoint = collect(errors, threeDigitCode(IssuerField.EMISSION_POINT, form.emissionPoint))
         val specialTaxpayer = collect(errors, specialTaxpayer(form.specialTaxpayerNumber))
         val withholding = collect(errors, withholding(form.withholdingAgentNumber))
-        val providerRuc = collect(errors, providerRuc(form))
 
         if (errors.isNotEmpty()) return Outcome.Err(errors)
         // Every required value is present once no error was collected; the checks keep the types honest
@@ -166,7 +160,6 @@ object IssuerProfileValidator {
                 specialTaxpayerNumber = specialTaxpayer,
                 rimpeLegend = form.rimpeLegend,
                 withholdingAgent = withholding,
-                providerRuc = providerRuc,
             ),
         )
     }
@@ -239,14 +232,6 @@ object IssuerProfileValidator {
         return when (val resolution = WithholdingAgentResolution.of(trimmed)) {
             is Outcome.Ok -> Outcome.Ok(resolution.value)
             is Outcome.Err -> Outcome.Err(IssuerFieldError.Withholding(IssuerField.WITHHOLDING_AGENT_NUMBER, resolution.error))
-        }
-    }
-
-    private fun providerRuc(form: IssuerForm): Outcome<String?, IssuerFieldError> {
-        if (!form.providerRucEnabled) return Outcome.Ok(null)
-        return when (val result = ruc(IssuerField.PROVIDER_RUC, form.providerRuc.orEmpty())) {
-            is Outcome.Ok -> Outcome.Ok(result.value)
-            is Outcome.Err -> result
         }
     }
 }

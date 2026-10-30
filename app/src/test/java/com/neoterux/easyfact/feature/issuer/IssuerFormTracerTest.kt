@@ -28,7 +28,6 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -85,7 +84,6 @@ class IssuerFormTracerTest {
         assertEquals("001", row.emissionPoint)
         assertEquals(false, row.accountingRequired)
         assertEquals("NONE", row.rimpeLegend)
-        assertNull(row.providerRuc)
         val issuerRow = hub.uiState
             .awaitState { state -> state.rows.any { it.item == SetupItem.ISSUER && it.passed == true } }
             .rows.first { it.item == SetupItem.ISSUER }

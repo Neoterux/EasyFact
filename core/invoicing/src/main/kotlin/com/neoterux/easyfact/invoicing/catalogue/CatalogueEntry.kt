@@ -297,8 +297,6 @@ enum class CatalogueEntry(
     CONSUMIDOR_FINAL_IDENTIFICATION_MISMATCH(Source.ENGINE, null, Category.CORRECTABLE, setOf(Stage.MAPPING), NextAction.FIX_INPUT, null),
     /** The additional-information container would hold more entries than the schema allows. */
     TOO_MANY_ADDITIONAL_FIELDS(Source.ENGINE, null, Category.CORRECTABLE, setOf(Stage.MAPPING, Stage.WRITING), NextAction.FIX_INPUT, null),
-    /** The issuer's provider RUC is set but is not thirteen digits (D-19). */
-    PROVIDER_RUC_MALFORMED(Source.ENGINE, null, Category.CORRECTABLE, setOf(Stage.MAPPING), NextAction.FIX_INPUT, null),
     /** The issuer's withholding-agent resolution number is empty, not numeric or too long. */
     WITHHOLDING_AGENT_INVALID(Source.ENGINE, null, Category.CORRECTABLE, setOf(Stage.MAPPING), NextAction.FIX_INPUT, null),
     /** A text bound for the document still holds the preview marker of an unassigned sequential (D-37). A programming fault, never a user input. */

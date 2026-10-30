@@ -72,7 +72,6 @@ object IssuerFormTags {
     fun rimpe(legend: RimpeLegend): String = "issuer-rimpe-${legend.name}"
 
     const val ACCOUNTING = "issuer-accounting"
-    const val PROVIDER_TOGGLE = "issuer-provider-toggle"
     const val SAVE = "issuer-save"
     const val PREFILL = "issuer-prefill"
 }
@@ -82,7 +81,6 @@ class IssuerFormActions(
     val onFieldChange: (IssuerField, String) -> Unit,
     val onAccountingChange: (Boolean) -> Unit,
     val onRimpeChange: (RimpeLegend) -> Unit,
-    val onProviderToggle: (Boolean) -> Unit,
     val onAcceptPrefill: () -> Unit,
     val onDismissPrefill: () -> Unit,
     val onSave: () -> Unit,
@@ -93,7 +91,6 @@ class IssuerFormActions(
             onFieldChange = { _, _ -> },
             onAccountingChange = {},
             onRimpeChange = {},
-            onProviderToggle = {},
             onAcceptPrefill = {},
             onDismissPrefill = {},
             onSave = {},
@@ -115,7 +112,6 @@ fun IssuerFormRoute(onDone: () -> Unit, viewModel: IssuerFormViewModel = hiltVie
             onFieldChange = viewModel::onFieldChange,
             onAccountingChange = viewModel::onAccountingChange,
             onRimpeChange = viewModel::onRimpeChange,
-            onProviderToggle = viewModel::onProviderToggle,
             onAcceptPrefill = viewModel::acceptPrefill,
             onDismissPrefill = viewModel::dismissPrefill,
             onSave = viewModel::save,
@@ -229,25 +225,6 @@ fun IssuerFormScreen(state: IssuerFormUiState, actions: IssuerFormActions) {
         )
 
         RimpeGroup(selected = fields.rimpeLegend, needsReview = state.legendNeedsReview, onSelect = actions.onRimpeChange)
-
-        SwitchRow(
-            checked = fields.providerRucEnabled,
-            label = R.string.issuer_switch_provider,
-            help = R.string.issuer_switch_provider_help,
-            tag = IssuerFormTags.PROVIDER_TOGGLE,
-            onCheckedChange = actions.onProviderToggle,
-        )
-        if (fields.providerRucEnabled) {
-            IssuerTextField(
-                field = IssuerField.PROVIDER_RUC,
-                value = fields.providerRuc,
-                state = state,
-                actions = actions,
-                label = R.string.issuer_field_provider_ruc,
-                help = R.string.issuer_help_provider_ruc,
-                keyboardType = KeyboardType.Number,
-            )
-        }
 
         state.failure?.let {
             Text(
@@ -451,12 +428,10 @@ private fun IssuerFormErrorsPreview() = PreviewHost(
 
 @IssuerFormPreviews
 @Composable
-private fun IssuerFormProviderAndRimpePreview() = PreviewHost(
+private fun IssuerFormRimpePreview() = PreviewHost(
     IssuerFormUiState(
         fields = previewFields.copy(
             rimpeLegend = RimpeLegend.EMPRENDEDOR,
-            providerRucEnabled = true,
-            providerRuc = "9999999999001",
             accountingRequired = true,
         ),
         loaded = true,

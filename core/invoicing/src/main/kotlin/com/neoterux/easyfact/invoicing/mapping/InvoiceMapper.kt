@@ -81,9 +81,6 @@ sealed interface MappingError {
     /** A text destined for [field] holds the preview marker of an unassigned sequential (D-37). */
     data class PreviewMarkerInDocument(val field: String) : MappingError
 
-    /** The issuer's provider RUC is set but is not exactly thirteen ASCII digits (D-19). */
-    data object ProviderRucMalformed : MappingError
-
     /**
      * The buyer type and the identification disagree about consumidor final (D-31): the type is consumidor
      * final but the identification is not the consumidor-final one, or the identification is the
@@ -104,7 +101,7 @@ sealed interface MappingError {
  *
  * **Order of the refusals; the first failure wins.** Every document text is sanitised, with the limit read
  * from the writer's facet table, and refused if resolved pattern output holds the preview marker; then the
- * provider RUC is checked; then the arithmetic runs; then the buyer type and identification are checked
+ * arithmetic runs; then the buyer type and identification are checked
  * against each other (for every buyer) and, for a consumidor-final buyer, the cap; then `infoAdicional` is
  * assembled and counted. All of that runs before [FacturaWriter], so the user sees a
  * specific engine refusal, and the writer's own facets remain the backstop behind it.
@@ -126,7 +123,6 @@ object InvoiceMapper {
     private const val DOCUMENT_TYPE_FACTURA = "01"
     private const val CURRENCY = "DOLAR"
     private const val SEQUENTIAL_DIGITS = 9
-    private const val PROVIDER_RUC_DIGITS = 13
     private val ZERO_AMOUNT: BigDecimal = BigDecimal.ZERO.setScale(2)
 
     // The names of the four fixed `infoAdicional` entries (D-18, D-19): document content.
@@ -179,10 +175,6 @@ object InvoiceMapper {
             is Outcome.Ok -> cleaned.value
             is Outcome.Err -> return Outcome.Err(cleaned.error)
         }
-        val providerRuc = when (val checked = providerRuc(request.issuer.providerRuc)) {
-            is Outcome.Ok -> checked.value
-            is Outcome.Err -> return Outcome.Err(checked.error)
-        }
         val computed = when (
             val outcome = InvoiceCalculator.calculate(
                 request.lines.map { LineInput(it.quantity, it.unitPrice, it.ivaRateCode) },
@@ -208,7 +200,7 @@ object InvoiceMapper {
             }
         }
 
-        val additionalFields = additionalFields(text, providerRuc)
+        val additionalFields = additionalFields(text, request.issuer.ruc)
         val cap = ADDITIONAL_FIELD_CAP
         if (cap != null && additionalFields.size > cap) {
             return Outcome.Err(MappingError.TooManyAdditionalFields(cap, additionalFields.size))
@@ -391,22 +383,17 @@ object InvoiceMapper {
         return cleanOptional(field, raw, maxLength, onRefused)
     }
 
-    /** The trimmed provider RUC, `null` when it is off, or [MappingError.ProviderRucMalformed] (D-19). */
-    private fun providerRuc(raw: String?): Outcome<String?, MappingError> {
-        if (raw == null) return Outcome.Ok(null)
-        val trimmed = raw.trim()
-        // A character range, never Character.isDigit: that also accepts Arabic-Indic and fullwidth digits.
-        val valid = trimmed.length == PROVIDER_RUC_DIGITS && trimmed.all { it in '0'..'9' }
-        return if (valid) Outcome.Ok(trimmed) else Outcome.Err(MappingError.ProviderRucMalformed)
-    }
-
-    /** `infoAdicional` in the decided order (D-18, D-19): email, address, phone, provider RUC, template fields. */
-    private fun additionalFields(text: CleanText, providerRuc: String?): List<AdditionalField> {
+    /**
+     * `infoAdicional` in the decided order (D-18, D-19): email, address, phone, `RUC Proveedor`, template fields.
+     * `RUC Proveedor` is always the issuer's own [issuerRuc] (Annex 26, owner decision LD-5); the issuer RUC is
+     * validated as a type-04 RUC when the profile is saved, and the writer's facets remain the backstop.
+     */
+    private fun additionalFields(text: CleanText, issuerRuc: String): List<AdditionalField> {
         val fields = ArrayList<AdditionalField>()
         fields += AdditionalField(EMAIL_FIELD, text.billingEmail)
         text.buyerAddress?.let { fields += AdditionalField(ADDRESS_FIELD, it) }
         text.buyerPhone?.let { fields += AdditionalField(PHONE_FIELD, it) }
-        providerRuc?.let { fields += AdditionalField(PROVIDER_RUC_FIELD, it) }
+        fields += AdditionalField(PROVIDER_RUC_FIELD, issuerRuc)
         fields += text.templateFields
         return fields
     }

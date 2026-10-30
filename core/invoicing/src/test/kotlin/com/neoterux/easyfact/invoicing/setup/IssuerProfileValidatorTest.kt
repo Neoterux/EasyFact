@@ -51,8 +51,6 @@ class IssuerProfileValidatorTest {
         specialTaxpayerNumber = null,
         rimpeLegend = RimpeLegend.NONE,
         withholdingAgentNumber = null,
-        providerRucEnabled = false,
-        providerRuc = null,
     )
 
     private fun blank(): IssuerForm = IssuerForm(
@@ -66,8 +64,6 @@ class IssuerProfileValidatorTest {
         specialTaxpayerNumber = null,
         rimpeLegend = RimpeLegend.NONE,
         withholdingAgentNumber = null,
-        providerRucEnabled = false,
-        providerRuc = null,
     )
 
     private fun errors(form: IssuerForm): List<IssuerFieldError> = when (val outcome = IssuerProfileValidator.validate(form)) {
@@ -300,39 +296,6 @@ class IssuerProfileValidatorTest {
         for (legend in RimpeLegend.entries) {
             assertEquals(legend, profile(valid().copy(rimpeLegend = legend)).rimpeLegend)
         }
-    }
-
-    @Test
-    fun theProviderRucIsRequiredWhenTheToggleIsOn() {
-        val form = valid().copy(providerRucEnabled = true, providerRuc = "  ")
-
-        assertEquals(IssuerFieldError.Required(IssuerField.PROVIDER_RUC), singleError(form))
-    }
-
-    @Test
-    fun aValidProviderRucIsKeptWhenTheToggleIsOn() {
-        val provider = SyntheticIdNumbers.privateRuc(1)
-
-        val profile = profile(valid().copy(providerRucEnabled = true, providerRuc = provider))
-
-        assertEquals(provider, profile.providerRuc)
-    }
-
-    @Test
-    fun anInvalidProviderRucIsRefusedWhenTheToggleIsOn() {
-        val bad = SyntheticIdNumbers.withWrongCheckDigit(SyntheticIdNumbers.privateRuc(1), 9)
-
-        assertEquals(
-            IssuerFieldError.Identification(IssuerField.PROVIDER_RUC, IdentificationVerdict.BadCheckDigit),
-            singleError(valid().copy(providerRucEnabled = true, providerRuc = bad)),
-        )
-    }
-
-    @Test
-    fun theProviderRucIsNullWhenTheToggleIsOffWhateverWasTyped() {
-        val profile = profile(valid().copy(providerRucEnabled = false, providerRuc = "not a ruc"))
-
-        assertNull(profile.providerRuc)
     }
 
     @Test
