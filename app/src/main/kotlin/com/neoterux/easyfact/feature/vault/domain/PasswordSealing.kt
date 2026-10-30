@@ -76,7 +76,8 @@ object PasswordSealing {
      * Throws a `GeneralSecurityException` when the blob or the associated data was altered.
      */
     fun open(cipher: Cipher, sealed: Sealed, aad: ByteArray): ByteArray {
-        require(cipher.iv.contentEquals(sealed.iv)) { "cipher and sealed blob disagree on the initialisation vector" }
+        val actual: ByteArray? = cipher.iv
+        require(actual == null || actual.contentEquals(sealed.iv)) { "cipher and sealed blob disagree on the initialisation vector" }
         cipher.updateAAD(aad)
         return cipher.doFinal(sealed.ciphertext)
     }
