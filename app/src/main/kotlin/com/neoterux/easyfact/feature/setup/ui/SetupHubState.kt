@@ -66,8 +66,16 @@ data class SetupRowUi(
 data class SelfDeclaredRowUi(val item: SelfDeclaredItem, @StringRes val label: Int, val ticked: Boolean)
 
 /**
+ * The in-app reminder that the certificate is close to its last day (D-16, 04-UI-SPEC S9): the calendar [daysLeft]
+ * and the reminder [tier] (60, 30, 14 or 7) the evaluator reached. It only warns; it never blocks issuing.
+ */
+data class ExpiryBannerUi(val daysLeft: Long, val tier: Int)
+
+/**
  * The setup hub's state. [environment] is `null` until the repository has answered. [canIssue] is the readiness
  * report's verdict and nothing else; [missing] are the title string ids of the failing rows, for the summary sentence.
+ * [expiry] is the banner to show above the rows, or `null` when the certificate is more than 60 days from its last
+ * day, is expired (its row then fails instead) or is absent.
  */
 data class SetupHubUiState(
     val environment: Environment? = null,
@@ -75,4 +83,5 @@ data class SetupHubUiState(
     val missing: List<Int> = emptyList(),
     val rows: List<SetupRowUi> = emptyList(),
     val selfDeclared: List<SelfDeclaredRowUi> = emptyList(),
+    val expiry: ExpiryBannerUi? = null,
 )

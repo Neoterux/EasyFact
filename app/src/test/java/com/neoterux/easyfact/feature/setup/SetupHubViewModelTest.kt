@@ -32,6 +32,8 @@ import com.neoterux.easyfact.feature.issuer.awaitState
 import com.neoterux.easyfact.feature.sequentials.domain.ActiveCounterState
 import com.neoterux.easyfact.feature.sequentials.domain.CounterSnapshot
 import com.neoterux.easyfact.feature.setup.domain.ClockCheck
+import com.neoterux.easyfact.feature.setup.ui.ExpiryBannerUi
+import com.neoterux.easyfact.feature.setup.ui.RowDetail
 import com.neoterux.easyfact.feature.setup.ui.SetupHubUiState
 import com.neoterux.easyfact.feature.setup.ui.SetupHubViewModel
 import com.neoterux.easyfact.feature.setup.ui.SetupItem
@@ -71,6 +73,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -108,12 +111,13 @@ class SetupHubViewModelTest {
     private fun inOrder(
         clockCheck: ClockCheck? = null,
         ticked: kotlinx.coroutines.flow.Flow<Set<SelfDeclaredItem>> = flowOf(emptySet()),
+        secondsValid: Long = 86_400L * 200,
     ) = readinessOver(
         issuerReadiness = flowOf(IssuerReadiness.Valid),
         issuerRuc = flowOf(ruc),
         vaultState = flowOf(
             VaultState.Ready(
-                CertificateSummary("Test Holder", now.minusSeconds(86_400L * 30), now.plusSeconds(86_400L * 200), setOf(ruc)),
+                CertificateSummary("Test Holder", now.minusSeconds(86_400L * 30), now.plusSeconds(secondsValid), setOf(ruc)),
                 ProtectionMode.DEVICE_CREDENTIAL,
             ),
         ),
@@ -319,5 +323,53 @@ class SetupHubViewModelTest {
         assertTrue("the intro must say the marks are the user's own: $intro", intro.contains("suyas"))
         assertTrue("the intro must say the app does not verify them: $intro", intro.contains("no las comprueba"))
         assertTrue("the intro must say they do not change issuing: $intro", intro.contains("no cambian si puede emitir"))
+    }
+
+    // --- The in-app expiry banner (SETUP-09, D-16) ------------------------------------------------------------
+
+    private suspend fun hubWithCertificateValidFor(secondsValid: Long): SetupHubUiState =
+        hubViewModelOver(inOrder(secondsValid = secondsValid).snapshot).also { created += it }.uiState.awaitState { it.environment != null }
+
+    private fun days(count: Long): Long = 86_400L * count
+
+    @Test
+    fun aCertificateFortyFiveDaysFromExpiryShowsTheBannerAtTier60WithItsDaysLeftAndStillCanIssue() = runTest {
+        val state = hubWithCertificateValidFor(days(45))
+
+        assertEquals(ExpiryBannerUi(daysLeft = 45, tier = 60), state.expiry)
+        assertTrue(state.canIssue)
+    }
+
+    @Test
+    fun aCertificateSixtyOneDaysFromExpiryShowsNoBanner() = runTest {
+        assertNull(hubWithCertificateValidFor(days(61)).expiry)
+        assertNull(hubWithCertificateValidFor(days(200)).expiry)
+    }
+
+    @Test
+    fun aCertificateSevenDaysFromExpiryShowsTier7() = runTest {
+        assertEquals(ExpiryBannerUi(daysLeft = 7, tier = 7), hubWithCertificateValidFor(days(7)).expiry)
+    }
+
+    @Test
+    fun eachTierStartsAtItsOwnDayAndTheLastDayStillReadsTier7() = runTest {
+        // Tiers are 60, 30, 14 and 7 days; a certificate that ends later today has 0 days left and is still valid.
+        val expectedTiers = mapOf(60L to 60, 31L to 60, 30L to 30, 15L to 30, 14L to 14, 8L to 14, 7L to 7, 1L to 7)
+        for ((daysLeft, tier) in expectedTiers) {
+            assertEquals("$daysLeft days left", ExpiryBannerUi(daysLeft, tier), hubWithCertificateValidFor(days(daysLeft)).expiry)
+        }
+        assertEquals(ExpiryBannerUi(daysLeft = 0, tier = 7), hubWithCertificateValidFor(12 * 3_600L).expiry)
+    }
+
+    @Test
+    fun anExpiredCertificateShowsNoBannerButTheCertificateRowFailsWithTheExpiredReason() = runTest {
+        val state = hubWithCertificateValidFor(-days(1))
+
+        assertNull(state.expiry)
+        val row = state.rows.single { it.item == SetupItem.CERTIFICATE }
+        assertEquals(ItemState.FAIL, row.state)
+        assertEquals(R.string.certificate_status_expired, row.status)
+        assertEquals(RowDetail.Text(R.string.readiness_detail_certificate_expired), row.detail)
+        assertFalse(state.canIssue)
     }
 }
