@@ -179,6 +179,24 @@ class Pkcs12FailureClassifierTest {
     }
 
     @Test
+    fun theMeasuredApi31Refusal_aCauselessIoExceptionThatSaysItCouldNotConstructTheMac_isUnsupported() {
+        // Plan 04-15 measured this on the API 31 emulator for an AES store with a SHA-256 MAC, with the right and the
+        // wrong password: no cause, the platform exception flattened into the message. It must not read as a password.
+        val failure = IOException("error constructing MAC: java.security.InvalidKeyException: synthetic")
+
+        assertEquals(CertificateError.UnsupportedFormat, Pkcs12FailureClassifier.classify(failure, legacyStore))
+        assertEquals(CertificateError.UnsupportedFormat, Pkcs12FailureClassifier.classify(failure, modernStore))
+        assertEquals(CertificateError.UnsupportedFormat, Pkcs12FailureClassifier.classify(IOException(failure), modernStore))
+    }
+
+    @Test
+    fun aWrongPasswordMessageOfTheAndroidProviderIsStillAWrongPassword() {
+        val failure = IOException("PKCS12 key store mac invalid - wrong password or corrupted file.")
+
+        assertEquals(CertificateError.WrongPassword, Pkcs12FailureClassifier.classify(failure, modernStore))
+    }
+
+    @Test
     fun theMessageIsNeverRead() {
         val misleadingWrong = IOException("NoSuchAlgorithmException InvalidKeyException unsupported")
         val misleadingRight = IOException(NoSuchAlgorithmException("keystore password was incorrect"))

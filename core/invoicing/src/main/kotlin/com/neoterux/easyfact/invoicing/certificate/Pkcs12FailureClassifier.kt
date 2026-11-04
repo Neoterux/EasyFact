@@ -32,8 +32,11 @@ import javax.crypto.BadPaddingException
  * failed (decision D-15, SETUP-07).
  *
  * The platform reports both as an `IOException`, so the exception type alone cannot separate them.
- * Two independent signals are combined, and neither depends on the text of an exception, which
- * varies by platform and may quote key or file details: no exception message is ever read.
+ * Two independent signals are combined, and the verdict does not depend on the text of an exception,
+ * which varies by platform and may quote key or file details. The one exception is [MAC_REFUSAL_PREFIX],
+ * a fixed constant the Android BouncyCastle provider starts its message with when it could not construct
+ * the MAC at all (see "Measured shapes"); the message is compared against that prefix and is never stored,
+ * logged or returned.
  *
  *  1. **The MAC digest in the file.** [Der.pfxMacDigestOid] reads it from the bytes. A MAC whose
  *     digest is SHA-1 or one of the SHA-2 family is one every supported platform can verify, so a
@@ -45,7 +48,11 @@ import javax.crypto.BadPaddingException
  *     the shape of a wrong password.
  *
  * Measured shapes: on API 31 a store protected with AES and a SHA-256 MAC is refused with an
- * `IOException` caused by an `InvalidKeyException` (unsupported). On JDK 25 a store with a MAC
+ * `IOException` that has **no cause** and whose message starts with `error constructing MAC` (the cause is
+ * flattened into the text; measured by plan 04-15 on the device matrix, with the right and the wrong
+ * password alike, because the MAC is never reached). Without the message that shape is the same as the
+ * Android wrong-password shape below, and the user would be told their correct password is wrong, so it
+ * is recognised by [MAC_REFUSAL_PREFIX]. On JDK 25 a store with a MAC
  * algorithm it does not know fails with an `IOException` caused by a `NoSuchAlgorithmException`
  * (unsupported). A wrong password is an `IOException` alone on the Android BouncyCastle provider
  * and an `IOException` caused by an `UnrecoverableKeyException` on the JDK (wrong password).
@@ -69,6 +76,9 @@ object Pkcs12FailureClassifier {
     /** How many links of a cause chain are followed. */
     private const val MAX_CHAIN = 8
 
+    /** How the Android BouncyCastle PKCS#12 loader starts the message of an `IOException` when the MAC could not be constructed. */
+    private const val MAC_REFUSAL_PREFIX = "error constructing MAC"
+
     /**
      * The reason [failure], raised while loading [store], is reported to the user. Only
      * [CertificateError.WrongPassword] or [CertificateError.UnsupportedFormat] is returned.
@@ -79,6 +89,8 @@ object Pkcs12FailureClassifier {
 
         val causes = causesOf(failure)
         if ((listOf(failure) + causes).any(::isMissingCapability)) return CertificateError.UnsupportedFormat
+
+        if ((listOf(failure) + causes).any(::isMacRefusal)) return CertificateError.UnsupportedFormat
 
         val looksLikeWrongPassword = failure is IOException && (causes.isEmpty() || causes.any(::isKeyRecoveryFailure))
         return if (looksLikeWrongPassword) CertificateError.WrongPassword else CertificateError.UnsupportedFormat
@@ -103,6 +115,13 @@ object Pkcs12FailureClassifier {
             error is InvalidKeyException ||
             error is InvalidAlgorithmParameterException ||
             error is CertificateException
+
+    /**
+     * The Android BouncyCastle provider could not build the MAC (the platform lacks the MAC algorithm or key type the
+     * file uses). A wrong password is a different message there, so this is never a password failure. Only the start
+     * of the message is compared, against a constant; the text itself is not kept.
+     */
+    private fun isMacRefusal(error: Throwable): Boolean = error is IOException && error.message?.startsWith(MAC_REFUSAL_PREFIX) == true
 
     /** `AEADBadTagException` is a [BadPaddingException], so one check covers both. */
     private fun isKeyRecoveryFailure(error: Throwable): Boolean =
