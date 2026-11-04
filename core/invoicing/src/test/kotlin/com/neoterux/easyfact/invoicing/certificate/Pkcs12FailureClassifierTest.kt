@@ -197,7 +197,7 @@ class Pkcs12FailureClassifierTest {
     }
 
     @Test
-    fun theMessageIsNeverRead() {
+    fun aMisleadingMessageDoesNotDecideTheVerdict_onlyTheFixedMacRefusalPrefixIsRead() {
         val misleadingWrong = IOException("NoSuchAlgorithmException InvalidKeyException unsupported")
         val misleadingRight = IOException(NoSuchAlgorithmException("keystore password was incorrect"))
 
