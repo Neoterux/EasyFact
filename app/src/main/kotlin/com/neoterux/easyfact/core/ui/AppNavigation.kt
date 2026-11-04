@@ -44,6 +44,7 @@ import com.neoterux.easyfact.feature.issuer.ui.IssuerFormRoute
 import com.neoterux.easyfact.feature.sequentials.domain.CorrectionMode
 import com.neoterux.easyfact.feature.sequentials.ui.CounterConfirmationRoute
 import com.neoterux.easyfact.feature.sequentials.ui.SequentialsRoute
+import com.neoterux.easyfact.feature.setup.ui.EnvironmentRoute
 import com.neoterux.easyfact.feature.setup.ui.SetupHubRoute
 import com.neoterux.easyfact.feature.setup.ui.SetupItem
 import com.neoterux.easyfact.invoicing.mapping.Environment
@@ -78,8 +79,17 @@ data object SequentialsKey : NavKey
 @Serializable
 data object EnvironmentKey : NavKey
 
-/** RED stub: the destination a tapped hub row opens, or `null` for a row that opens nothing. */
-internal fun hubDestination(item: SetupItem): NavKey? = null
+/**
+ * The destination a tapped hub row opens, or `null` for a row that opens nothing (the phone's clock only informs).
+ * Every row is listed, so a new row cannot be added without deciding where it goes.
+ */
+internal fun hubDestination(item: SetupItem): NavKey? = when (item) {
+    SetupItem.ISSUER -> IssuerFormKey
+    SetupItem.CERTIFICATE -> CertificateKey
+    SetupItem.SEQUENTIALS -> SequentialsKey
+    SetupItem.ENVIRONMENT -> EnvironmentKey
+    SetupItem.CLOCK -> null
+}
 
 /**
  * The counter confirmation screen (SETUP-14, D-23): one destination for both reasons a counter is in doubt, carrying
@@ -161,14 +171,7 @@ fun AppNavigation(viewModel: AppShellViewModel = hiltViewModel()) {
                         entryProvider = entryProvider {
                             entry<SetupHubKey> {
                                 SetupHubRoute(
-                                    onOpen = { item ->
-                                        when (item) {
-                                            SetupItem.ISSUER -> backStack.add(IssuerFormKey)
-                                            SetupItem.CERTIFICATE -> backStack.add(CertificateKey)
-                                            SetupItem.SEQUENTIALS -> backStack.add(SequentialsKey)
-                                            else -> Unit
-                                        }
-                                    },
+                                    onOpen = { item -> hubDestination(item)?.let { backStack.add(it) } },
                                     // Only a counter in discrepancy carries a review; every other row opens its own screen.
                                     onReview = { review ->
                                         backStack.add(CounterConfirmationKey.of(review.key, CorrectionMode.DISCREPANCY, review.highestKnown))
@@ -183,6 +186,7 @@ fun AppNavigation(viewModel: AppShellViewModel = hiltViewModel()) {
                                     onOpenIssuer = { backStack.add(IssuerFormKey) },
                                 )
                             }
+                            entry<EnvironmentKey> { EnvironmentRoute(onBack = { backStack.removeLastOrNull() }) }
                             entry<CounterConfirmationKey> { target ->
                                 CounterConfirmationRoute(target = target, onBack = { backStack.removeLastOrNull() })
                             }
