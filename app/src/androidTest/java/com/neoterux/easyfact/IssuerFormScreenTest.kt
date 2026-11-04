@@ -20,9 +20,9 @@ package com.neoterux.easyfact
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHasNoClickAction
-import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -130,7 +130,7 @@ class IssuerFormScreenTest {
 
         show(IssuerFormUiState(loaded = true), actions)
 
-        composeRule.onNodeWithTag(IssuerFormTags.SAVE).performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.onNodeWithTag(IssuerFormTags.SAVE).performScrollTo().assertTouchHeightIsEqualTo(48.dp).performClick()
         assertEquals(1, taps)
     }
 

@@ -24,6 +24,8 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -87,7 +89,9 @@ class CertificateScreenTest {
         )
 
         composeRule.onNodeWithText("No podrá emitir facturas hasta que importe uno vigente.", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("15 de enero de 2026", substring = true).assertIsDisplayed()
+        // The last day is named twice on purpose: in the overview and in the blocking explanation.
+        composeRule.onAllNodesWithText("15 de enero de 2026", substring = true).assertCountEquals(2)
+        composeRule.onAllNodesWithText("15 de enero de 2026", substring = true).onFirst().assertIsDisplayed()
     }
 
     @Test
@@ -116,8 +120,13 @@ class CertificateScreenTest {
     fun thePasswordStepHasAShowToggle() {
         show(CertificateUiState(loaded = true, import = ImportStep.EnterPassword))
 
-        composeRule.onNodeWithText(text(R.string.secret_show)).assertIsDisplayed().performClick()
-        composeRule.onNodeWithText(text(R.string.secret_hide)).assertIsDisplayed()
+        // The visible word sits inside a node whose own semantics are cleared (so a screen reader reads one description,
+        // "Mostrar contraseña"), which makes the word reachable only in the unmerged tree. The tap goes where the user's does.
+        composeRule.onNodeWithContentDescription(text(R.string.secret_show_password_description)).assertIsDisplayed()
+        composeRule.onNodeWithText(text(R.string.secret_show), useUnmergedTree = true).assertIsDisplayed().performClick()
+
+        composeRule.onNodeWithText(text(R.string.secret_hide), useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(text(R.string.secret_hide_password_description)).assertIsDisplayed()
     }
 
     @Test

@@ -67,12 +67,27 @@ class Pkcs12ClassificationDeviceTest(private val caseId: String) {
 
         when (val expected = subject.expected(api)) {
             Expected.OK -> {
-                assertTrue("API $api case $caseId: expected Ok, got $outcome", answer is Outcome.Ok)
+                assertTrue("API $api case $caseId: expected Ok, got $outcome; ${rawFailure(subject)}", answer is Outcome.Ok)
                 assertTrue("API $api case $caseId: Ok with no entry", (answer as Outcome.Ok).value.isNotEmpty())
             }
-            Expected.WRONG_PASSWORD -> assertEquals("API $api case $caseId", Outcome.Err(CertificateError.WrongPassword), answer)
-            Expected.UNSUPPORTED_FORMAT -> assertEquals("API $api case $caseId", Outcome.Err(CertificateError.UnsupportedFormat), answer)
+            Expected.WRONG_PASSWORD ->
+                assertEquals("API $api case $caseId; ${rawFailure(subject)}", Outcome.Err(CertificateError.WrongPassword), answer)
+            Expected.UNSUPPORTED_FORMAT ->
+                assertEquals("API $api case $caseId; ${rawFailure(subject)}", Outcome.Err(CertificateError.UnsupportedFormat), answer)
         }
+    }
+
+    /**
+     * The platform's own failure for this store, as class names and a short message prefix, so a mismatch names the
+     * measured shape the classifier was handed. Test code only: the app never reads or renders a message.
+     */
+    private fun rawFailure(subject: Subject): String = try {
+        KeyStore.getInstance("PKCS12").load(ByteArrayInputStream(subject.bytes), subject.password.toCharArray())
+        "the platform opened the store"
+    } catch (e: Exception) {
+        val chain = generateSequence<Throwable>(e) { it.cause }.take(CHAIN_LIMIT)
+            .joinToString(" <- ") { "${it.javaClass.name}('${it.message.orEmpty().take(MESSAGE_PREFIX)}')" }
+        "platform failure: $chain"
     }
 
     private fun describe(answer: Outcome<*, CertificateError>): String = when (answer) {
@@ -101,6 +116,8 @@ class Pkcs12ClassificationDeviceTest(private val caseId: String) {
         const val ASSET_DIR = "golden"
         const val PATCHED_CASE = "mac-digest-oid-unknown"
         const val PATCHED = "PATCHED"
+        const val CHAIN_LIMIT = 4
+        const val MESSAGE_PREFIX = 40
 
         /** DER of the SHA-1 digest algorithm identifier's object identifier: tag, length 5, 1.3.14.3.2.26. */
         val SHA1_OID = byteArrayOf(0x06, 0x05, 0x2B, 0x0E, 0x03, 0x02, 0x1A)

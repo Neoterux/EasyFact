@@ -117,7 +117,7 @@ class BandOnEveryScreenDeviceTest {
         composeRule.waitUntil(WAIT_MILLIS) { composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
     }
 
-    /** The band is displayed and no other placed node of the screen has a top edge above the band's. */
+    /** The band is displayed and no other placed node of the screen, outside the band and the nodes that contain it, starts above it. */
     private fun assertBandIsTopmost(screen: String) {
         composeRule.waitUntil(WAIT_MILLIS) {
             composeRule.onAllNodesWithTag(TEST_ENVIRONMENT_BAND_TAG).fetchSemanticsNodes().isNotEmpty()
@@ -126,7 +126,9 @@ class BandOnEveryScreenDeviceTest {
 
         val band = composeRule.onNodeWithTag(TEST_ENVIRONMENT_BAND_TAG, useUnmergedTree = true).fetchSemanticsNode()
         val bandTop = band.boundsInWindow.top
+        // The band's own nodes and its ancestors (the shell column and surface contain the band, so they start at or above it).
         val inBand = HashSet<Int>().also { collect(band, it) }
+        generateSequence(band.parent) { it.parent }.forEach { inBand += it.id }
         val root = composeRule.onRoot(useUnmergedTree = true).fetchSemanticsNode()
 
         val above = ArrayList<String>()

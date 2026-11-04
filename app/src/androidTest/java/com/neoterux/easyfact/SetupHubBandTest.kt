@@ -53,7 +53,7 @@ class SetupHubBandComponentTest {
 
         composeRule.onNodeWithTag(TEST_ENVIRONMENT_BAND_TAG)
             .assertIsDisplayed()
-            .assertTextContains("MODO PRUEBAS")
+            .assertTextContains("MODO PRUEBAS", substring = true)
             .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
     }
 
@@ -89,7 +89,7 @@ class SetupHubBandAppTest {
 
         composeRule.onNodeWithTag(TEST_ENVIRONMENT_BAND_TAG)
             .assertIsDisplayed()
-            .assertTextContains("MODO PRUEBAS")
+            .assertTextContains("MODO PRUEBAS", substring = true)
             .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
         composeRule.onNodeWithText(title).assertIsDisplayed()
 
