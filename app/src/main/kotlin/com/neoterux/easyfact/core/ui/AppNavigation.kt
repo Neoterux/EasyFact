@@ -74,6 +74,13 @@ data object CertificateKey : NavKey
 @Serializable
 data object SequentialsKey : NavKey
 
+/** The environment screen, opened from the Setup hub's environment row (D-25). */
+@Serializable
+data object EnvironmentKey : NavKey
+
+/** RED stub: the destination a tapped hub row opens, or `null` for a row that opens nothing. */
+internal fun hubDestination(item: SetupItem): NavKey? = null
+
 /**
  * The counter confirmation screen (SETUP-14, D-23): one destination for both reasons a counter is in doubt, carrying
  * the counter's codes, why it is reviewed ([mode]) and the highest number known for it.

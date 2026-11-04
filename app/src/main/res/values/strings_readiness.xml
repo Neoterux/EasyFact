@@ -55,4 +55,8 @@
     <string name="readiness_self_declared_electronic_means">Acepté el acuerdo de medios electrónicos</string>
     <string name="readiness_self_declared_automatic_debit">Registré el convenio de débito automático</string>
     <string name="readiness_self_declared_ruc_active">Mi RUC está activo</string>
+
+    <!-- Environment screen (04-UI-SPEC S8). The screen's title is the hub row's own word, setup_row_environment. -->
+    <string name="environment_production_unavailable">Disponible más adelante</string>
+    <string name="environment_screen_band_explanation">La franja de color en la parte superior de la pantalla le recuerda en qué ambiente está.</string>
 </resources>
