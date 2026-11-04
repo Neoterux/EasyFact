@@ -59,4 +59,18 @@
     <!-- Environment screen (04-UI-SPEC S8). The screen's title is the hub row's own word, setup_row_environment. -->
     <string name="environment_production_unavailable">Disponible más adelante</string>
     <string name="environment_screen_band_explanation">La franja de color en la parte superior de la pantalla le recuerda en qué ambiente está.</string>
+
+    <!-- Expiry banner (04-UI-SPEC S9): a reminder that never blocks. The sentence carries the urgency, not the colour. -->
+    <string name="expiry_banner_today">Su certificado vence hoy. Importe uno vigente para seguir emitiendo facturas.</string>
+    <string name="expiry_banner_tomorrow">Su certificado vence mañana. Importe uno vigente para seguir emitiendo facturas.</string>
+    <plurals name="expiry_banner_early">
+        <item quantity="one">Su certificado vence en %1$d día. Puede ir preparando su renovación.</item>
+        <item quantity="many">Su certificado vence en %1$d días. Puede ir preparando su renovación.</item>
+        <item quantity="other">Su certificado vence en %1$d días. Puede ir preparando su renovación.</item>
+    </plurals>
+    <plurals name="expiry_banner_urgent">
+        <item quantity="one">Su certificado vence en %1$d día. Renuévelo ya para no dejar de emitir facturas.</item>
+        <item quantity="many">Su certificado vence en %1$d días. Renuévelo ya para no dejar de emitir facturas.</item>
+        <item quantity="other">Su certificado vence en %1$d días. Renuévelo ya para no dejar de emitir facturas.</item>
+    </plurals>
 </resources>

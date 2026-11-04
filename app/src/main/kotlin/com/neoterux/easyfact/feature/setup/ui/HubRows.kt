@@ -55,7 +55,19 @@ internal object HubRows {
                         SelfDeclaredRowUi(it, ReadinessText.label(it), ticked = item.state == ItemState.PASS)
                     }
                 },
+            expiry = expiryBanner(report),
         )
+    }
+
+    /**
+     * The expiry reminder, taken from the report's expiry item only when it warns (D-16): a certificate with more than
+     * 60 days left has none, and an expired one has none either, because its row already fails with the plain reason.
+     */
+    private fun expiryBanner(report: com.neoterux.easyfact.invoicing.setup.ReadinessReport): ExpiryBannerUi? {
+        val item = report.item(ReadinessItemId.CERTIFICATE_EXPIRY)
+        val daysLeft = item.daysLeft
+        val tier = item.reminderTier
+        return if (item.state == ItemState.WARN && daysLeft != null && tier != null) ExpiryBannerUi(daysLeft, tier) else null
     }
 
     /** The skew in whole minutes, rounded to the nearest; the threshold is above two minutes, so it reads 2 or more. */

@@ -71,6 +71,7 @@ import com.neoterux.easyfact.invoicing.setup.ReadinessEvaluator
 import com.neoterux.easyfact.invoicing.setup.ReadinessInputs
 import com.neoterux.easyfact.invoicing.setup.SelfDeclaredItem
 import com.neoterux.easyfact.shared.environment.EnvironmentLabels
+import com.neoterux.easyfact.shared.environment.ExpiryBanner
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -92,8 +93,9 @@ fun SetupHubRoute(onOpen: (SetupItem) -> Unit, onReview: (CounterReview) -> Unit
 
 /**
  * The setup hub, which is the readiness check (D-01, 04-UI-SPEC S1): the title, a summary card that answers "can I
- * issue invoices, and if not, what is missing?", one Material 3 [ListItem] per readiness row, and the user's own
- * confirmations as checkboxes (the last never change whether invoices can be issued, SETUP-15).
+ * issue invoices, and if not, what is missing?", the expiry reminder when the certificate is close to its last day,
+ * one Material 3 [ListItem] per readiness row, and the user's own confirmations as checkboxes (the last never
+ * change whether invoices can be issued, SETUP-15).
  *
  * Everything is one column and that column is the screen's only scroll container (LD-7): rows grow with the font
  * scale and the whole hub scrolls together at the largest size. Rows keep the stock [ListItem] styles: the title as
@@ -121,6 +123,7 @@ fun SetupHubScreen(
         )
         val environment = state.environment ?: return@Column
         SummaryCard(state = state, environment = environment)
+        state.expiry?.let { ExpiryBanner(daysLeft = it.daysLeft, tier = it.tier, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
         for (row in state.rows) {
             val destination = row.destination
             val onClick = when {
@@ -259,6 +262,12 @@ private fun previewState(
     return HubRows.build(snapshot, clockChecking)
 }
 
+private fun expiringIn(days: Long) = CertificateReadiness.Present(
+    notBefore = previewNow.minusSeconds(86_400L * 300),
+    notAfter = previewNow.plusSeconds(86_400L * days),
+    rucMatches = true,
+)
+
 @Preview(name = "light", showBackground = true, heightDp = 1500)
 @Preview(name = "dark", showBackground = true, heightDp = 1500, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Preview(name = "largest font", showBackground = true, heightDp = 3200, fontScale = 2f)
@@ -345,6 +354,16 @@ private fun SetupHubCertificateExpiringPreview() = HubPreviewHost(
         ),
     ),
 )
+
+/** 8. The certificate is 60 days from its last day: the banner appears at the widest tier, issuing stays possible. */
+@HubPreviews
+@Composable
+private fun SetupHubExpiryBannerSixtyDaysPreview() = HubPreviewHost(previewState(certificate = expiringIn(days = 60)))
+
+/** 8. The certificate is 7 days from its last day: the banner at the last tier, in the same attention colour. */
+@HubPreviews
+@Composable
+private fun SetupHubExpiryBannerSevenDaysPreview() = HubPreviewHost(previewState(certificate = expiringIn(days = 7)))
 
 /** The numbering has a gap: a warning on its row, issuing stays possible. */
 @HubPreviews
