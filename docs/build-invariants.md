@@ -16,7 +16,7 @@ as much a part of the gate as its failure message.
 | --- | --- | --- |
 | `./gradlew check` | the per-commit gates (everything except the release-artifact gates) | every push and pull request, and locally before you commit |
 | `./gradlew verifyRelease` | the release-artifact gates: `checkReleaseSize`, `verifyKeepRules`, `verifyReleaseUrlHosts` | every push and pull request, and locally before a release |
-| `./gradlew :app:verifyDeviceMatrix` | the device matrix: the golden-byte signing test and the parser-hardening test on API 31, 34 and 37 emulators, and the check that every device really ran | locally, when signing, certificate loading, the signer's inputs, the response codec's parser setup or `ResponseGuard` change; not in CI yet |
+| `./gradlew :app:verifyDeviceMatrix` | the device matrix: every instrumented test of `:app` (the golden-byte signing and parser-hardening tests, the sequence allocator, the vault and its Keystore keys, the PKCS#12 classifier, the logcat privacy scan, the band on every screen and the Compose component suites) on API 31, 34 and 37 emulators, and the check that every device really ran | locally, when signing, certificate loading or classification, the vault, the Room database, the screens, the signer's inputs, the response codec's parser setup or `ResponseGuard` change; not in CI yet |
 
 The first two are run by `.github/workflows/check.yml`. The release gates are off
 `check` on purpose: they force a full release build and an App Bundle, which is
@@ -28,7 +28,8 @@ emulators cost minutes and gigabytes of system images, and the workflow has neve
 run, so adding them there would put an unproven job in front of an unproven
 workflow. The price of the exception is that a gate off `check` can be forgotten:
 run it whenever `:core:invoicing` signing code, `:core:testing`'s certificate minting,
-the PKCS#12 handling, or the SRI response codec's parser setup or `ResponseGuard` changes. A CI job for it, triggered manually, is the intended
+the PKCS#12 handling, the certificate vault or its Keystore keys, the Room schema or the sequence allocator, a screen's
+semantics, or the SRI response codec's parser setup or `ResponseGuard` changes. A CI job for it, triggered manually, is the intended
 next step once the base workflow has run once. See section 14 below.
 
 The whole build runs with the Gradle configuration cache enabled and
@@ -50,7 +51,7 @@ run is also the first measurement of the release-size tolerance on a machine oth
 than the one that recorded the baseline (section 6).
 
 This page was last re-read, section by section, against the `build-logic`
-sources whose content digest is `3ae5966396e1`. To check whether it is still
+sources whose content digest is `e4c2e21c2039`. To check whether it is still
 current, run:
 
 ```bash
@@ -353,6 +354,18 @@ itself phones home passes. It reads the resolved dependency graph, so it cannot
 see native libraries, vendored source, jars copied into the build, or code
 reached by reflection. See "The no-telemetry invariant is a blocklist" below.
 
+**Phase 4 changes.** The `:app` allowlist (`DependencyPolicy.APP_ALLOWED`) no longer carries the View stack
+(`com.google.android.material` was dropped with appcompat) and now names the groups the Compose, Room, Navigation 3
+and Hilt stack resolves to: `androidx`, `org.jetbrains`, the two single guava and errorprone modules, and, for Hilt,
+`com.google.dagger` plus the annotation-only modules it pulls in (`javax.inject:javax.inject`,
+`jakarta.inject:jakarta.inject-api`, `org.jspecify:jspecify`, `com.google.code.findbugs:jsr305`). Each is an exact
+module or a reviewed group, never a prefix wider than needed. The bundled SQLite driver is **denied** on shipping
+classpaths by three exact entries (`androidx.sqlite:sqlite-bundled`, `-bundled-jvm`, `-bundled-android`), owner decision
+Q1: it carries native libraries for four desktop platforms and is allowed in test scope only. The entries are exact because
+the rest of `androidx.sqlite` is the platform-backed driver and must stay allowed; denial wins over the `androidx`
+prefix. The framework driver is what ships, which is also why Room behaviour that the bundled driver hides is measured
+on the device matrix (section 14).
+
 **Per-module profiles.** The JVM modules are judged by a profile chosen from the
 project path (`DependencyPolicy.profileFor`). `:core:testing` is the only module
 with its own profile: it may carry BouncyCastle (`bcpkix-jdk18on`,
@@ -377,9 +390,24 @@ Concrete tasks today: `verifyDebugManifestPolicy` and `verifyReleaseManifestPoli
 
 **What it enforces.** Every variant's merged manifest declares only reviewed
 permissions, exposes only reviewed exported components, and declares only
-reviewed services. The reviewed lists are seeded with what the merged manifest
-already carries (one signature-level permission and one permission-guarded
-profile-install receiver from AndroidX); services start empty.
+reviewed services. The reviewed lists are what the merged manifest carries today,
+each with a written reason: three permissions (the signature-level
+`DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` that `androidx.core` injects,
+`INTERNET` for the one clock-probe request to the SRI test host (D-05), and
+`USE_BIOMETRIC`, which the platform prompt requires (D-08)); two exported components in every
+variant (AndroidX's permission-guarded profile-install receiver and the launcher
+`MainActivity`, which must be exported for the system to start it and declares only
+the MAIN and LAUNCHER filter); and no services.
+
+**Debug-only allowance and its one build-type selector (owner decision Q6).**
+`ManifestPolicy.exportedComponentsFor(buildType)` adds `androidx.activity.ComponentActivity` (merged in by the Compose
+`ui-test-manifest`, so UI tests can launch bare content) and `androidx.compose.ui.tooling.PreviewActivity` (merged in
+by `ui-tooling`, so Android Studio can render `@Preview` functions) for the `debug` build type and for nothing
+else. This is the only build-type selector in the gate; a release manifest that carries either component fails.
+
+**Room's invalidation service is removed in the manifest, not allowlisted.** The app is single-process, so
+`AndroidManifest.xml` removes `androidx.room3.MultiInstanceInvalidationService` with `tools:node="remove"`. The services
+list therefore stays empty, and if the removal were lost the merged manifest would report a service.
 
 **Command.** `./gradlew verifyDebugManifestPolicy verifyReleaseManifestPolicy`
 (reached by `check`).
@@ -389,7 +417,9 @@ profile-install receiver from AndroidX); services start empty.
 `VerifyManifestPolicyTask.kt`; failing fixtures in `ManifestPolicyTest.kt`.
 
 **What it cannot see.** It sees the merged manifest, not runtime behaviour: a
-component that is declared and reviewed can still do something unreviewed. It
+component that is declared and reviewed can still do something unreviewed. It cannot
+tell that the `INTERNET` permission is used for one request only; that is a property of the
+code, held by the host scan (section 10) and by `ProductionHostAbsenceTest` (section 19). It
 does not judge whether an allowlisted entry is wise, only that a human added it.
 It cannot see an intent that hands data to another app, which needs no
 permission and appears nowhere in the manifest.
@@ -397,7 +427,15 @@ permission and appears nowhere in the manifest.
 ## 10. Release-dex URL hosts: `verifyReleaseUrlHosts`
 
 **What it enforces.** Every `http` or `https` host that appears as a string in
-the release APK's dex files is on the reviewed host list. The task prints the
+the release APK's dex files is on the reviewed host list. Since Phase 4 the list holds
+the SRI **test** host (`celcer.sri.gob.ec`), reached by the hub's device-clock check, and no production
+host: the production host joins only with the Phase 8 sign-off (SETUP-17), and a unit test proves the scan
+still reports it. The other additions are documentation or identifier strings inside libraries, never requested:
+`goo.gle` (Compose feedback link), `issuetracker.google.com` (Room), `youtrack.jetbrains.com` (Kotlin reflection)
+and `schemas.android.com` (the Android XML namespace URI AndroidX compares attributes against), each with its reason in
+`UrlHostScan.kt`. Measured on the Phase 4 release at the end of plan 04-15 (2026-11-04), the scan printed exactly these
+five hosts: `celcer.sri.gob.ec, goo.gle, issuetracker.google.com, schemas.android.com, youtrack.jetbrains.com`, and no
+production host. The task prints the
 host set it found and the residual-gap statement on every run, success or
 failure, and fails if it read no dex file at all, or if the APK listing is
 unreadable or names no APK. The host-list failure was observed in a canary drill
@@ -536,8 +574,9 @@ GPLv3 is an open question.
 
 ## 14. Device matrix: `verifyDeviceMatrix`
 
-**What it enforces.** The golden-byte test (`app/src/androidTest/.../GoldenBytesSigningTest.kt`)
-passes on an API 31, an API 34 and an API 37 emulator: each loads a freshly minted PKCS#12 with
+**What it enforces.** Every instrumented test of `:app` passes on an API 31, an API 34 and an API 37 emulator
+(no test class is selected: the group runs the whole `androidTest` source set; see "Phase 4 suites" below). The
+golden-byte test (`app/src/androidTest/.../GoldenBytesSigningTest.kt`) is the original one: each loads a freshly minted PKCS#12 with
 `KeyStore.getInstance("PKCS12")`, signs a fixed document with `XadesBesSigner` using a fixed
 `IdSource` and signing time, and produces exactly the bytes the JVM produced for the same inputs.
 It also compares the platform's issuer-name renderings with the JVM's, and requires that a wrong
@@ -650,6 +689,39 @@ asserted through the refusal result, not through traffic observation. It is run 
 parser setup or the guard changes, with the rest of the matrix, and a change to either that was
 never run on the matrix must say so.
 
+**Phase 4 suites (plan 04-15).** The matrix also runs, with no skips and no `Assume`: `AllocatorDeviceTest` (the sequence
+allocator on the framework SQLite driver with `synchronous = FULL` and the TRUNCATE journal), `PinVaultDeviceTest` and
+`VaultKeystoreDeviceTest` (the certificate vault and its Android Keystore keys on a phone without a lock screen, where the
+PIN and ask-each-time paths exist), `Pkcs12ClassificationDeviceTest` (what `CertificateInspector` answers per API level
+for each golden store and for a store whose MAC digest identifier is patched to an unassigned arc, logged under
+`Pkcs12Classify`), `Phase4EndToEndDeviceTest` (the real app launches into the hub with the band; a golden store is checked
+with a wrong password and then the right one, stored under a PIN, unlocked, tried with a wrong PIN, stored again as
+ask-each-time and tried with a wrong and the right password; then this process's own logcat after a start marker must hold
+none of the passwords, the PIN, a planted thirteen-digit number, or the base64 of the certificate, and no line under the
+app's own tags may carry ten or more digits in a row), `BandOnEveryScreenDeviceTest` (the band is displayed and no other
+node of the screen starts above it, on the hub, issuer form, certificate, sequentials and environment screens), and the Compose
+component suites (`SetupHubScreenTest`, `CertificateScreenTest`, `IssuerFormScreenTest`, `SequentialsScreenTest`,
+`CounterConfirmationScreenTest`, `SetupHubBandTest`). Tests that launch the activity run on a Hilt test graph
+(`HiltTestRunner`) where `FakeNetworkModule` replaces the clock source, so no instrumented test can contact the SRI, and
+`FakeDatabaseModule` replaces the database, so they never write into the installed app's data. The real
+`EasyFactApp.onCreate`, and with it the startup tasks, does not run under `HiltTestApplication`; those are covered by their
+own JVM tests, not by the matrix. Unlocking with the lock-screen credential or a biometric is not covered (the emulators have none, and
+the system prompt cannot be driven): it stays manual, see "Manual-only verifications".
+
+**Result (2026-11-04, `aosp` images, no image-source override; plan 04-15).** The first run over the Phase 4 suites found
+real faults, each fixed and re-run: on API 37 every test that used a Compose rule failed with
+`NoSuchMethodException: android.hardware.input.InputManager.getInstance` from Espresso 3.5.1 (fixed by moving Espresso to
+3.7.0, test scope); on API 31 `p12-modern-aes` and `wrong-password-modern-aes` were classified `WrongPassword` because the
+platform's refusal is an `IOException` with no cause whose message starts with `error constructing MAC`, the same shape as a
+wrong password on Android (fixed in `Pkcs12FailureClassifier`, which now recognises that fixed prefix; the message is still
+never stored, logged or returned); and five device tests written without a device had wrong expectations (text matched as a
+whole, a 40 dp button measured by layout where its touch target is 48 dp, a date named twice, a band compared with its own
+ancestors, a toggle looked up through the merged tree). The final run reported `api31: 73 tests, 0 failures, 0 errors, 0
+skipped`, the same for `api34` and `api37`, and `Device matrix passed on 3 devices`. Classification, as logged:
+API 31 `p12-modern-aes` and `wrong-password-modern-aes` `UnsupportedFormat`, every other store as expected; API 34 and 37
+`p12-modern-aes` `Ok` and `wrong-password-modern-aes` `WrongPassword`; the patched store `UnsupportedFormat` on all three. The
+vault keys were measured at security level `SOFTWARE` on all three emulators.
+
 **What it cannot see.** It proves byte equality and password refusal for seven synthetic certificates (five signing cases and two rejection cases) on three emulators on an
 Apple Silicon host, signed through the platform's software PKCS#12 and RSA providers. It says nothing
 about a real certificate authority's files, a hardware-backed key, a physical device's vendor
@@ -745,6 +817,78 @@ is not in the catalogue yet, a string outside the `catalogue_` prefix that exist
 unreferenced string is only a lint warning), AAPT escaping mistakes (those fail `assembleDebug`, not this test), or a locale other
 than the default; the default locale is Spanish (Ecuador) and no other is provided.
 
+**Phase 4 strings live elsewhere.** The strings of each Phase 4 feature are in `strings_<feature>.xml` beside
+`strings.xml` (`strings_issuer`, `strings_certificate`, `strings_vault`, `strings_sequentials`, `strings_readiness`,
+`strings_setup`), checked by `SetupStringsTest` (section 17). `CatalogueStringsTest` still counts `strings.xml`
+exactly (one string per catalogue entry plus `app_name`), so a feature string added to `strings.xml` fails it:
+that file is the error catalogue's and nothing else's.
+
+## 17. Feature strings: `SetupStringsTest` in `:app:testDebugUnitTest`
+
+**What it enforces.** Over every `strings*.xml` file in `app/src/main/res/values`: no blank `<string>` and no blank
+plural item (`BLANK <file>:<name>`), no name defined twice across the files, plurals included (`DUPLICATE <name>`,
+`DUPLICATE plurals <name>`), and no `catalogue_`-prefixed key outside `strings.xml` (`CATALOGUE KEY OUTSIDE strings.xml <name>`).
+The em dash of the test-environment band string is pinned.
+
+**Command.** `./gradlew :app:testDebugUnitTest --tests '*SetupStringsTest'`, reached by `./gradlew check`.
+
+**Where the logic lives.** `app/src/test/java/com/neoterux/easyfact/resources/SetupStringsTest.kt`; `problems` is a pure function over
+bytes, proven to fail on synthetic input, and the real directory is asserted to exist so a changed working directory
+fails loudly.
+
+**What it cannot see.** Whether a string is correct Spanish, in the "usted" register, or plain enough for the target
+user (review only); a string that exists and is never used; a string used with the wrong format arguments (AAPT and lint
+catch some); a locale other than the default. It judges names and blankness, not meaning.
+
+## 18. No direct logcat in shipping source: `NoDirectLogcatTest` in `:app:testDebugUnitTest`
+
+**What it enforces.** Outside comment lines, the platform log class appears only in `core/log/AndroidLogSink.kt`, and
+`println(`, `printStackTrace(`, `System.out`, `System.err` and `Timber` appear nowhere in `app/src/main` (the sink
+included). Every other log route therefore goes through `Logger`, which redacts every message and reduces every
+throwable to class names and frames (DIAG-04).
+
+**Command.** `./gradlew :app:testDebugUnitTest --tests '*NoDirectLogcatTest'`, reached by `./gradlew check`.
+
+**Where the logic lives.** `app/src/test/java/com/neoterux/easyfact/core/log/NoDirectLogcatTest.kt` (`violations` is pure; each rule is proven red on a
+synthetic source, and the real tree is asserted non-empty). Redaction itself is `Redactor` and `RedactorTest`.
+
+**What it cannot see.** A log call reached by reflection, through a library, or through a wrapper that is not named in the
+rules; text that `Logger` is handed and that no rule recognises as secret (the redactor masks runs of ten digits or more and
+blob-sized base64 or hex, and says nothing about a six-digit PIN or a password, which must simply never be passed to it).
+What actually reaches logcat on a device is measured by `Phase4EndToEndDeviceTest` on the matrix (section 14), not here. Test
+source is outside the scan by design.
+
+## 19. Production host absent from shipping source: `ProductionHostAbsenceTest` in `:app:testDebugUnitTest`
+
+**What it enforces.** The production SRI host appears nowhere in `app/src/main` or `core/invoicing/src/main`, comments
+included, so no build before the Phase 8 sign-off can name it (D-25, threat T-04-20). The test host is never taken for the
+production host, and a longer name that merely ends the same way is not either. The host is assembled at run time, so this file does
+not contain it.
+
+**Command.** `./gradlew :app:testDebugUnitTest --tests '*ProductionHostAbsenceTest'`, reached by `./gradlew check`.
+
+**Where the logic lives.** `app/src/test/java/com/neoterux/easyfact/data/remote/ProductionHostAbsenceTest.kt`. It complements
+`verifyReleaseUrlHosts` (section 10), which sees the built dex.
+
+**What it cannot see.** A host assembled at run time from fragments, a host in a resource file or in a module other than the two scanned, or
+one that reaches the app through a library. The dex scan has the same blind spots, so together they are a blocklist, not proof.
+
+## 20. Redacted `toString()` of the app's identity-holding types: `RedactionTest` in `:app:testDebugUnitTest`
+
+**What it enforces.** Each type on an explicit list (the issuer and vault entities, the issuer form fields and state,
+the certificate summary, overview, entry option and UI state, the vault state and its error variants, the unlock secrets, the setup hub
+and sequentials states, and the prefill offer) is built with a planted RUC, holder name, password, PIN and byte array in every
+field, and its `toString()` must contain none of them, nor the bytes as text or as numbers. At least 14 types must be listed.
+
+**Command.** `./gradlew :app:testDebugUnitTest --tests '*RedactionTest'`, reached by `./gradlew check`.
+
+**Where the logic lives.** `app/src/test/java/com/neoterux/easyfact/core/log/RedactionTest.kt`; the engine's equivalent is
+`mapping/RedactionTest.kt` in `:core:invoicing`.
+
+**What it cannot see.** A type that is not on the list: adding an identity-holding type to the app means adding it
+to the list by hand, and nothing finds it for you. It checks `toString()` only, not `equals`, a debugger, a data-class `copy` printed field by
+field, or a value a caller formats itself and hands to `Logger` (the redactor masks long digit runs and blobs only).
+
 ## Device-to-device transfer is UNVERIFIED
 
 Nothing in this repository proves that device-to-device transfer excludes app
@@ -786,7 +930,8 @@ proven on the strength of these gates.
 
 ## Manual-only verifications
 
-These five are not covered by CI and must not be mistaken for things it covers.
+These are not covered by CI and must not be mistaken for things it covers. The last four arrived with the
+certificate vault (Phase 4); none of them is resolved by the synthetic device matrix.
 
 | Behaviour | Why it is manual |
 | --- | --- |
@@ -794,6 +939,10 @@ These five are not covered by CI and must not be mistaken for things it covers.
 | Device-to-device transfer excludes app data | UNVERIFIED, see above. No known proof exists. |
 | No egress to a non-allowlisted host at runtime | A blocklist is not a proof; needs a traffic capture on a real device during a full issue flow, before the production-release gate. |
 | Legitimacy of the two Animal Sniffer Maven coordinates | The package-legitimacy tooling covers npm, PyPI and crates, not Maven. The coordinates and their licences were checked against Maven Central and the published POMs by an automated session, not by a maintainer, so a maintainer should re-audit them. The signature data provenance (section 3) is separate and still open. |
+| The BiometricPrompt and lock-screen unlock of the certificate | The matrix emulators have no lock screen (research Q8: setting one through `locksettings` is unproven), and a test cannot drive the system prompt. The device-credential path is manual; the PIN and ask-each-time paths run on the matrix. |
+| A real CA-issued `.p12` imports, is found and unlocks | The synthetic golden stores are minted here. A real file's entries, issuer names and RUC extension can differ, and the file and its password must never reach an agent or the repository. Owner-run on the owner's own phone (register item 23). |
+| StrongBox and TEE behaviour of imported keys on real phones | Emulators have a software Keystore. Which security level a real phone gives the vault keys is only logged (`Vault` / `VaultKeys` tags), never asserted. Register item 22, lab run. |
+| PBMAC1-protected PKCS#12 on Android API 31 to 37 | Not measurable without a store that a real tool wrote and a device per level (research Q7); the classifier's answer is proven on the JVM and, for the legacy and AES encodings, on the matrix. Register item 22, lab run. |
 | The SRI accepts this project's signature | Needs the repository owner's real certificate and a submission to the `celcer` test environment. It cannot be automated and must never run in CI. The probe (`CelcerProbeTest`) is inert unless configured to point at a file outside the tree. It has not been run; its status and the element set it will submit are recorded in `docs/sri-electronic-invoicing.md` section 6. |
 
 ## Raising the size baseline
@@ -824,7 +973,7 @@ happens.
 | an exported component | `verify<Variant>ManifestPolicy` | `ManifestPolicy.EXPORTED_COMPONENTS`, with a comment saying why |
 | a service | `verify<Variant>ManifestPolicy` | `ManifestPolicy.SERVICES`, and prefer not to |
 | a network host | `verifyReleaseUrlHosts` | `UrlHostScan.ALLOWED_HOSTS`, when the feature lands and not before |
-| a test-only library | nothing (test classpaths are not scanned, section 8) | the version catalog, after the same dependency review. Current test-scope entries: `com.googlecode.xades4j:xades4j:2.4.1` (`:core:invoicing` `testImplementation`, the second signature verifier) |
+| a test-only library | nothing (test classpaths are not scanned, section 8) | the version catalog, after the same dependency review. Current test-scope entries: `com.googlecode.xades4j:xades4j:2.4.1` (`:core:invoicing` `testImplementation`, the second signature verifier); `androidx.sqlite:sqlite-bundled-jvm:2.7.1` (`:app` `testImplementation`, the host-JVM driver for the Room tests; denied on every shipping classpath, owner decision Q1); `com.google.dagger:hilt-android-testing:2.60.1` (`:app` `androidTestImplementation`, so device tests can replace the network and database bindings) |
 | a library for `:core:testing` | `verifyDependencyPolicy` on `:core:testing` | `DependencyPolicy.TESTING_ALLOWED`. Current entries: `org.bouncycastle:bcpkix-jdk18on:1.86` and `org.bouncycastle:bcprov-jdk18on:1.86` (`implementation` of `:core:testing`, denied on every shipping classpath) |
 
 All of these files are under `build-logic/src/main/kotlin/easyfact/`. A

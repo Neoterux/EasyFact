@@ -129,10 +129,10 @@ Current state of the skeleton: AGP 9.4.1, Gradle 9.6, `compileSdk` 37,
 | --- | --- |
 | Language | Kotlin, latest stable. Coroutines + Flow for async. |
 | UI | Jetpack Compose with Material 3. Single activity. |
-| Navigation | Navigation Compose. |
+| Navigation | Navigation 3 (1.2.0). |
 | DI | Hilt (KSP). |
 | Local database | Room (KSP). |
-| Settings / preferences | DataStore. |
+| Settings / preferences | Room (the single store; DataStore was dropped in Phase 4 by owner decision). |
 | Networking | OkHttp. Retrofit only if REST surface grows; SOAP envelopes are built and parsed directly. |
 | XML | **Custom canonical XML writer** in `:core:invoicing` (see §6.2). Parsing: JAXP in the JVM module, `XmlPullParser` in `:app` only. |
 | PDF (RIDE) | `android.graphics.pdf.PdfDocument`. No PDF library. |
@@ -207,7 +207,7 @@ com.neoterux.<app>.
 │   ├── settings/
 │   └── diagnostics/
 ├── data/
-│   ├── local/            Room entities, DAOs, DataStore
+│   ├── local/            Room entities, DAOs
 │   ├── remote/           SRI clients, GitHub Releases client
 │   └── repository/       Repository implementations
 ├── domain/               Repository interfaces, app-level models, use cases
