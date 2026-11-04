@@ -167,7 +167,7 @@ Android.**
 
 ```
 :app                 Compose UI, ViewModels, navigation, DI wiring,
-                     Room/DataStore implementations, Android services.
+                     Room implementations, Android services.
 
 :core:invoicing      Pure Kotlin/JVM. Domain model, access-key generation,
                      XML construction, XAdES-BES signing, SRI SOAP payloads,
