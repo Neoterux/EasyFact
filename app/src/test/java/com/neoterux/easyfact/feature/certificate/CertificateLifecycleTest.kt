@@ -32,13 +32,18 @@ import com.neoterux.easyfact.feature.vault.domain.UnlockSecret
 import com.neoterux.easyfact.invoicing.result.Outcome
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 /**
@@ -56,9 +61,16 @@ class CertificateLifecycleTest {
     /** The end of validity of the fixture certificate, from `VaultFixtures`. */
     private val notAfter = Instant.parse("2030-01-01T00:00:00Z")
 
+    @Before
+    fun installMainDispatcher() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+    }
+
+    /** Joins the state holder's work first, so no Main resume outlives the test dispatcher it needs. */
     @After
     fun close() {
         rig?.close()
+        Dispatchers.resetMain()
     }
 
     /** A rig whose vault already holds one certificate under [mode]; [secure] says whether the phone has a lock screen. */
