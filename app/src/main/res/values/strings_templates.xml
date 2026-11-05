@@ -1,0 +1,79 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
+    <!--
+        The template editor's overview, its customer, name and type, payment and preview steps, and the Plantillas
+        list (UI-SPEC S7 and S8). Spanish (Ecuador), "usted" register. SetupStringsTest gates this file: Spanish
+        locale declaration, no blank string, no duplicate name across files, the three Spanish plural quantities.
+
+        The line and extra-field steps have their own file (strings_template_steps.xml); the plain payment names are
+        the review screen's (review_payment_*), which this file does not repeat.
+    -->
+
+    <string name="templates_editor_title">Plantilla</string>
+    <string name="templates_load_failed">No se pudo cargar la plantilla. Salga de esta pantalla y vuelva a entrar. Si sigue igual, cierre la aplicación y ábrala otra vez.</string>
+
+    <!-- Text added after the name of a duplicated template; the quotes keep the leading space. -->
+    <string name="templates_copy_suffix">" (copia)"</string>
+
+    <!-- Overview rows -->
+    <string name="templates_row_customer">Cliente</string>
+    <string name="templates_row_name_type">Nombre y tipo</string>
+    <string name="templates_row_lines">Líneas</string>
+    <string name="templates_row_lump_sum">Qué se factura</string>
+    <string name="templates_row_payment">Forma de pago</string>
+    <string name="templates_row_extra_fields">Datos adicionales</string>
+    <string name="templates_row_preview">Vista previa</string>
+
+    <string name="templates_status_ready">Listo</string>
+    <string name="templates_status_missing">Falta</string>
+    <string name="templates_status_review">Revisar</string>
+
+    <!-- Overview details -->
+    <string name="templates_overview_customer_prompt">Elija el cliente.</string>
+    <string name="templates_overview_customer_locked">Esta plantilla ya tiene facturas. Para facturar a otro cliente, duplique la plantilla.</string>
+    <string name="templates_overview_name_type_prompt">Escriba el nombre y elija el tipo.</string>
+    <string name="templates_overview_name_type_detail">%1$s - %2$s</string>
+    <string name="templates_strategy_itemised">Varias líneas</string>
+    <string name="templates_strategy_lump_sum">Un solo total</string>
+    <string name="templates_overview_lines_need_type">Primero escriba el nombre y elija el tipo.</string>
+    <string name="templates_overview_lines_prompt">Agregue al menos una línea.</string>
+    <string name="templates_overview_lump_sum_prompt">Escriba qué se factura.</string>
+    <string name="templates_overview_lump_sum_incomplete">Falta completar lo que se factura.</string>
+    <plurals name="templates_overview_lines_count">
+        <item quantity="one">%1$d línea</item>
+        <item quantity="many">%1$d líneas</item>
+        <item quantity="other">%1$d líneas</item>
+    </plurals>
+    <plurals name="templates_overview_lines_incomplete">
+        <item quantity="one">%1$d línea. Falta completarla.</item>
+        <item quantity="many">%1$d líneas. Falta completar alguna.</item>
+        <item quantity="other">%1$d líneas. Falta completar alguna.</item>
+    </plurals>
+    <plurals name="templates_overview_extra_count">
+        <item quantity="one">%1$d dato</item>
+        <item quantity="many">%1$d datos</item>
+        <item quantity="other">%1$d datos</item>
+    </plurals>
+    <plurals name="templates_overview_extra_slots">
+        <item quantity="one">queda %1$d espacio</item>
+        <item quantity="many">quedan %1$d espacios</item>
+        <item quantity="other">quedan %1$d espacios</item>
+    </plurals>
+    <string name="templates_overview_extra_join">%1$s - %2$s</string>
+    <string name="templates_overview_extra_none">Ninguno</string>
+    <string name="templates_overview_preview_hint">Vea cómo saldrá en un mes</string>
+
+    <!-- Overview actions and notices -->
+    <string name="templates_dirty_notice">Tiene cambios sin guardar.</string>
+    <string name="templates_save_action">Guardar plantilla</string>
+    <string name="templates_save_missing">Falta: %1$s.</string>
+    <string name="templates_save_refused">No se pudo guardar la plantilla. Sus cambios siguen en pantalla. Revise: %1$s.</string>
+    <string name="templates_duplicate_action">Duplicar plantilla</string>
+    <string name="templates_duplicate_save_first">Guarde los cambios para poder duplicarla.</string>
+
+    <!-- The failure slot above "Guardar plantilla" -->
+    <string name="templates_failure_save">No se pudo guardar la plantilla. Sus cambios siguen en pantalla. Inténtelo de nuevo.</string>
+    <string name="templates_failure_duplicate">No se pudo duplicar la plantilla. Inténtelo de nuevo.</string>
+    <string name="templates_failure_strategy_locked">Esta plantilla ya está guardada y su tipo no se puede cambiar. Para facturar de la otra forma, duplíquela y elija el otro tipo en la copia.</string>
+    <string name="templates_failure_customer_locked">Esta plantilla ya tiene facturas, así que su cliente no se puede cambiar. Para facturar a otro cliente, duplique la plantilla.</string>
+    <string name="templates_failure_customer_not_available">El cliente de esta plantilla está archivado. Restáurelo o elija otro cliente.</string>
+</resources>
