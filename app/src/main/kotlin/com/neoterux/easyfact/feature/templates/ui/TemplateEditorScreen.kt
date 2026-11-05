@@ -201,7 +201,40 @@ private fun ColumnScope.EditorStepHost(state: TemplateEditorUiState, model: Edit
     val edit = model.stepEdit
     when (model.step) {
         EditorStep.OVERVIEW -> OverviewContent(state, model, actions)
-        EditorStep.CUSTOMER, EditorStep.NAME_TYPE, EditorStep.PAYMENT, EditorStep.PREVIEW -> Unit
+        EditorStep.CUSTOMER -> CustomerStep(
+            customers = state.customers,
+            selected = edit.customerId,
+            onSelect = actions.onCustomerChoose,
+            onUse = actions.onApplyStep,
+            onAddCustomer = actions.onAddCustomer,
+            modifier = Modifier.weight(1f),
+        )
+        EditorStep.NAME_TYPE -> NameTypeStep(
+            name = edit.name,
+            strategy = edit.strategy,
+            strategyLocked = model.strategyLocked,
+            errors = state.fieldErrors,
+            onNameChange = actions.onNameChange,
+            onStrategyChoose = actions.onStrategyChoose,
+            onUse = actions.onApplyStep,
+        )
+        EditorStep.PAYMENT -> PaymentStep(
+            method = edit.paymentMethod,
+            creditOn = edit.creditTerm != null,
+            creditDaysText = state.creditDaysText,
+            errors = state.fieldErrors,
+            onMethodChoose = actions.onPaymentChoose,
+            onCreditToggle = actions.onCreditToggle,
+            onCreditDaysChange = actions.onCreditDaysChange,
+            onUse = actions.onApplyStep,
+        )
+        EditorStep.PREVIEW -> PreviewStep(
+            month = state.previewMonth,
+            preview = preview ?: EMPTY_PREVIEW,
+            onPrevious = actions.onPreviousMonth,
+            onNext = actions.onNextMonth,
+            onBackToTemplate = actions.onBackToTemplate,
+        )
         EditorStep.LINES -> LinesStep(
             lines = lineRows(edit, preview),
             onOpenLine = actions.onOpenLine,
@@ -257,6 +290,8 @@ private fun ColumnScope.EditorStepHost(state: TemplateEditorUiState, model: Edit
 }
 
 private val EMPTY_ITEM = PreviewItem(text = "", unknownTokens = emptyList())
+
+private val EMPTY_PREVIEW = TemplatePreviewResult(lines = emptyList(), fields = emptyList(), lengthWarnings = emptyList())
 
 /** The rows of the lines list: each line with its resolved code and description for the preview month. */
 internal fun lineRows(input: TemplateInput, preview: TemplatePreviewResult?): List<LineRowUi> =

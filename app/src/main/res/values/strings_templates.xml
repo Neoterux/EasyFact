@@ -76,4 +76,38 @@
     <string name="templates_failure_strategy_locked">Esta plantilla ya está guardada y su tipo no se puede cambiar. Para facturar de la otra forma, duplíquela y elija el otro tipo en la copia.</string>
     <string name="templates_failure_customer_locked">Esta plantilla ya tiene facturas, así que su cliente no se puede cambiar. Para facturar a otro cliente, duplique la plantilla.</string>
     <string name="templates_failure_customer_not_available">El cliente de esta plantilla está archivado. Restáurelo o elija otro cliente.</string>
+    <!-- Customer step -->
+    <string name="templates_customer_use">Usar este cliente</string>
+    <string name="templates_no_customer_title">Primero agregue un cliente</string>
+    <string name="templates_no_customer_body">Una plantilla pertenece a un solo cliente. Agregue a su primer cliente y después cree la plantilla.</string>
+    <string name="templates_add_customer_action">Agregar cliente</string>
+
+    <!-- Name and type step -->
+    <string name="templates_name_label">Nombre de la plantilla</string>
+    <string name="templates_name_help">Para reconocerla. Por ejemplo, «Servicios profesionales mensuales».</string>
+    <string name="templates_type_title">Tipo de plantilla</string>
+    <string name="templates_strategy_itemised_help">Cada línea tiene un precio fijo. Cada mes usted indica la cantidad.</string>
+    <string name="templates_strategy_lump_sum_help">Cada mes usted indica el total.</string>
+    <string name="templates_strategy_locked">El tipo no se puede cambiar. Cree otra plantilla si lo necesita.</string>
+    <string name="templates_name_type_use">Usar estos datos</string>
+
+    <!-- Payment step: the official names under the plain labels of the review screen -->
+    <string name="templates_payment_official_without_financial_system">Sin utilización del sistema financiero</string>
+    <string name="templates_payment_official_debt_offset">Compensación de deudas</string>
+    <string name="templates_payment_official_debit_card">Tarjeta de débito</string>
+    <string name="templates_payment_official_electronic_money">Dinero electrónico</string>
+    <string name="templates_payment_official_prepaid_card">Tarjeta prepago</string>
+    <string name="templates_payment_official_credit_card">Tarjeta de crédito</string>
+    <string name="templates_payment_official_other_with_financial_system">Otros con utilización del sistema financiero</string>
+    <string name="templates_payment_official_endorsement">Endoso de títulos</string>
+    <string name="templates_payment_suggested">Sugerida</string>
+    <string name="templates_credit_switch">Pago a plazo</string>
+    <string name="templates_credit_days_label">Plazo</string>
+    <string name="templates_credit_days_suffix">días</string>
+    <string name="templates_payment_use">Usar esta forma de pago</string>
+
+    <!-- Preview step -->
+    <string name="templates_preview_field">%1$s: %2$s</string>
+    <string name="templates_preview_empty">Todavía no hay líneas ni datos adicionales para mostrar.</string>
+    <string name="templates_preview_back">Volver a la plantilla</string>
 </resources>

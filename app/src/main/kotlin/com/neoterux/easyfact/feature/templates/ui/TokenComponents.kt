@@ -157,25 +157,33 @@ fun TokenPreview(item: PreviewItem, modifier: Modifier = Modifier) {
                 },
                 style = MaterialTheme.typography.bodyMedium,
             )
-            for (name in item.unknownTokens) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_status_warn),
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Text(
-                        text = if (name.isEmpty()) {
-                            stringResource(R.string.template_steps_unknown_token_unfinished)
-                        } else {
-                            stringResource(R.string.template_steps_unknown_token, "{$name}")
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
+            for (name in item.unknownTokens) UnknownTokenLine(name)
         }
+    }
+}
+
+/**
+ * One attention line for a token the resolver did not recognise: a triangle and "No se reconoce {FOO}. Saldrá tal
+ * cual." [name] has no braces; an empty name stands for a brace that was never completed. Shared by the live token
+ * preview and the editor's preview step, so both word it the same way.
+ */
+@Composable
+internal fun UnknownTokenLine(name: String, modifier: Modifier = Modifier) {
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+        Icon(
+            painter = painterResource(R.drawable.ic_status_warn),
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text = if (name.isEmpty()) {
+                stringResource(R.string.template_steps_unknown_token_unfinished)
+            } else {
+                stringResource(R.string.template_steps_unknown_token, "{$name}")
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
