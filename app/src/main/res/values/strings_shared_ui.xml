@@ -1,6 +1,6 @@
 <resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
     <!--
-        Shared UI strings (Phase 5): the month switcher, the six worklist states and the IVA words. Spanish
+        Shared UI strings (Phase 5): the month switcher, the six worklist states, the IVA words and the decimal fields' format error. Spanish
         (Ecuador), "usted" register. The copy follows 05-UI-SPEC; SetupStringsTest gates this file. The frame's
         names (shared_tab_*, shared_settings, shared_discard_*) live in strings_shared_frame.xml.
     -->
@@ -22,4 +22,7 @@
     <string name="shared_iva_not_subject">No objeto de IVA</string>
     <string name="shared_iva_exempt">Exento de IVA</string>
     <string name="shared_iva_unavailable">IVA no disponible</string>
+
+    <!-- Decimal fields -->
+    <string name="shared_decimal_format_error">Escriba el valor con hasta dos decimales, por ejemplo 12,50.</string>
 </resources>

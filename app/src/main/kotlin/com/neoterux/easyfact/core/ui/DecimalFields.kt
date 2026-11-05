@@ -27,10 +27,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.neoterux.easyfact.R
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.DecimalFormat
@@ -213,6 +215,9 @@ object MoneyFormatter {
  * A text field for an amount in dollars, with a leading `$`. [value] is the filtered text; [onValueChange]
  * receives it already filtered by [DecimalInput.filter]. Empty is a valid typing state and an invalid submitted
  * one, which the screen's state decides. The help line, or the error when [isError] is set, shares one slot.
+ *
+ * While [value] is flagged ([DecimalInput.isFlagged]: more than two decimals, or separators that cannot be read
+ * unambiguously) the field shows the two-decimal error itself, in place of [supportingText].
  */
 @Composable
 fun MoneyField(
@@ -238,7 +243,10 @@ fun MoneyField(
     )
 }
 
-/** A text field for a quantity: the same rule as [MoneyField], without the `$`. */
+/**
+ * A text field for a quantity: the same rule as [MoneyField], without the `$`. A flagged text shows the two-decimal
+ * error itself, in place of [supportingText].
+ */
 @Composable
 fun QuantityField(
     value: String,
@@ -275,14 +283,17 @@ private fun DecimalTextField(
     keyboardActions: KeyboardActions,
     prefix: String?,
 ) {
+    // Derived from the text on every composition: nothing is remembered, so the field stays stateless.
+    val flagged = DecimalInput.isFlagged(value)
+    val shownSupportingText = if (flagged) stringResource(R.string.shared_decimal_format_error) else supportingText
     OutlinedTextField(
         value = value,
         onValueChange = { typed -> onValueChange(DecimalInput.filter(typed)) },
         modifier = modifier.fillMaxWidth(),
         label = { Text(label) },
         singleLine = true,
-        isError = isError,
-        supportingText = supportingText?.let { { Text(it) } },
+        isError = isError || flagged,
+        supportingText = shownSupportingText?.let { { Text(it) } },
         prefix = prefix?.let { { Text(it) } },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = imeAction),
         keyboardActions = keyboardActions,
@@ -299,6 +310,7 @@ private fun MoneyFieldPreview() {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 MoneyField(value = "", onValueChange = {}, label = "Total sin IVA", supportingText = "Antes del IVA.")
                 MoneyField(value = "1234,50", onValueChange = {}, label = "Total sin IVA")
+                MoneyField(value = "1.234,50", onValueChange = {}, label = "Total sin IVA")
                 MoneyField(
                     value = "",
                     onValueChange = {},
@@ -306,6 +318,18 @@ private fun MoneyFieldPreview() {
                     supportingText = "Escriba el total.",
                     isError = true,
                 )
+            }
+        }
+    }
+}
+
+@EasyFactPreviews
+@Composable
+private fun MoneyFieldFlaggedPreview() {
+    EasyFactTheme {
+        Surface {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                MoneyField(value = "12,345", onValueChange = {}, label = "Total sin IVA")
             }
         }
     }
@@ -326,6 +350,18 @@ private fun QuantityFieldPreview() {
                     supportingText = "Escriba la cantidad.",
                     isError = true,
                 )
+            }
+        }
+    }
+}
+
+@EasyFactPreviews
+@Composable
+private fun QuantityFieldFlaggedPreview() {
+    EasyFactTheme {
+        Surface {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                QuantityField(value = "1,2,3", onValueChange = {}, label = "Cantidad")
             }
         }
     }
