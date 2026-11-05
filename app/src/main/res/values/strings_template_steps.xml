@@ -1,0 +1,90 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
+    <!--
+        The template editor's line and extra-field steps (UI-SPEC S8.3 and S8.5): the token chips, the live preview,
+        the lines list, the two line steps and the extra-fields step, plus the message of every template field error
+        and length warning. Spanish (Ecuador), "usted" register. SetupStringsTest gates this file.
+
+        The length warnings take the resolved length (first argument) and the SRI limit (second argument).
+    -->
+
+    <!-- Token chips and the live preview -->
+    <string name="template_steps_chips_title">Insertar en %1$s</string>
+    <string name="template_steps_chip_year">Año (%1$s)</string>
+    <string name="template_steps_chip_year_short">Año corto (%1$s)</string>
+    <string name="template_steps_chip_month">Mes (%1$s)</string>
+    <string name="template_steps_chip_month_name">Mes en letras (%1$s)</string>
+    <string name="template_steps_chip_period_start">Inicio del período</string>
+    <string name="template_steps_chip_period_end">Fin del período</string>
+    <string name="template_steps_chip_customer_name">Nombre del cliente</string>
+    <string name="template_steps_chip_customer_id">RUC o cédula del cliente</string>
+    <string name="template_steps_preview">Se verá así: %1$s</string>
+    <string name="template_steps_preview_empty">Todavía no hay texto para mostrar.</string>
+    <string name="template_steps_unknown_token">No se reconoce %1$s. Saldrá tal cual.</string>
+    <string name="template_steps_unknown_token_unfinished">Hay una llave sin completar. Saldrá tal cual.</string>
+
+    <!-- Field names used in "Insertar en ..." -->
+    <string name="template_steps_field_code">Código</string>
+    <string name="template_steps_field_description">Descripción</string>
+    <string name="template_steps_field_value">Valor</string>
+
+    <!-- Lines list -->
+    <string name="template_steps_line_untitled">Línea sin descripción</string>
+    <string name="template_steps_line_missing_price">Falta el precio</string>
+    <string name="template_steps_line_missing_iva">Falta elegir el IVA</string>
+    <string name="template_steps_line_iva">IVA %1$s</string>
+    <string name="template_steps_line_supporting">%1$s - %2$s</string>
+    <string name="template_steps_line_unknown_label">Texto no reconocido</string>
+    <string name="template_steps_add_line">Agregar línea</string>
+
+    <!-- Line text step -->
+    <string name="template_steps_next_price">Siguiente: precio e IVA</string>
+    <string name="template_steps_remove_line">Quitar línea</string>
+
+    <!-- Line price step -->
+    <string name="template_steps_price_label">Precio por unidad, sin IVA</string>
+    <string name="template_steps_iva_title">IVA de esta línea</string>
+    <string name="template_steps_apply_line">Usar esta línea</string>
+    <string name="template_steps_iva_choose_reason">Elija el IVA.</string>
+
+    <!-- Extra fields step -->
+    <plurals name="template_steps_slots_remaining">
+        <item quantity="one">Le queda %1$d espacio para datos adicionales.</item>
+        <item quantity="many">Le quedan %1$d espacios para datos adicionales.</item>
+        <item quantity="other">Le quedan %1$d espacios para datos adicionales.</item>
+    </plurals>
+    <string name="template_steps_slots_help">La factura ya usa espacios fijos para el correo, la dirección y el teléfono del cliente y para su RUC como proveedor.</string>
+    <string name="template_steps_field_name_label">Nombre del dato</string>
+    <string name="template_steps_field_value_label">Valor</string>
+    <string name="template_steps_remove_field">Quitar dato</string>
+    <string name="template_steps_add_field">Agregar dato</string>
+    <string name="template_steps_no_slots">No quedan espacios.</string>
+    <string name="template_steps_apply_fields">Usar estos datos adicionales</string>
+
+    <!-- Field errors: one string per fault -->
+    <string name="template_steps_error_unsupported_characters">Quite los símbolos, emojis o caracteres invisibles de este campo.</string>
+    <string name="template_steps_error_text_too_long">Este texto es demasiado largo. Acórtelo.</string>
+    <string name="template_steps_error_text_empty">Escriba el texto.</string>
+    <string name="template_steps_error_name_required">Escriba el nombre de la plantilla.</string>
+    <string name="template_steps_error_customer_required">Elija el cliente.</string>
+    <string name="template_steps_error_strategy_required">Elija el tipo de plantilla.</string>
+    <string name="template_steps_error_no_lines">Agregue al menos una línea.</string>
+    <string name="template_steps_error_lump_sum_one_line">Un solo total necesita exactamente una línea.</string>
+    <string name="template_steps_error_code_required">Escriba el código.</string>
+    <string name="template_steps_error_description_required">Escriba la descripción.</string>
+    <string name="template_steps_error_price_required">Escriba el precio.</string>
+    <string name="template_steps_error_price_negative">El precio no puede ser menor que cero.</string>
+    <string name="template_steps_error_decimal_format">Escriba el valor con hasta dos decimales, por ejemplo 12,50.</string>
+    <string name="template_steps_error_iva_required">Elija el IVA.</string>
+    <string name="template_steps_error_iva_not_offered">Ese IVA ya no está disponible. Elija otro.</string>
+    <string name="template_steps_error_credit_term_range">Escriba un plazo entre 1 y 9999 días.</string>
+    <string name="template_steps_error_field_name_required">Escriba el nombre del dato.</string>
+    <string name="template_steps_error_field_name_reserved">Ese nombre lo usa la aplicación. Elija otro.</string>
+    <string name="template_steps_error_field_name_duplicate">Ese nombre ya está usado en esta plantilla.</string>
+    <string name="template_steps_error_too_many_fields">Hay más datos adicionales de los que caben en la factura. Quite alguno.</string>
+
+    <!-- Length warnings: %1$d is the resolved length, %2$d the limit -->
+    <string name="template_steps_length_code">Con el mes de la vista previa, este código queda con %1$d caracteres y el SRI acepta hasta %2$d. Acórtelo o la factura no se podrá emitir.</string>
+    <string name="template_steps_length_description">Con el mes de la vista previa, esta descripción queda con %1$d caracteres y el SRI acepta hasta %2$d. Acórtela o la factura no se podrá emitir.</string>
+    <string name="template_steps_length_field_name">Este nombre de dato adicional tiene %1$d caracteres y el SRI acepta hasta %2$d. Acórtelo o la factura no se podrá emitir.</string>
+    <string name="template_steps_length_field_value">Con el mes de la vista previa, este dato adicional queda con %1$d caracteres y el SRI acepta hasta %2$d. Acórtelo o la factura no se podrá emitir.</string>
+</resources>
