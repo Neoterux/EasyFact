@@ -20,6 +20,7 @@ package com.neoterux.easyfact.feature.templates
 import androidx.lifecycle.viewModelScope
 import com.neoterux.easyfact.core.log.LogSink
 import com.neoterux.easyfact.core.log.Logger
+import com.neoterux.easyfact.core.ui.DecimalInput
 import com.neoterux.easyfact.data.local.invoice.InvoiceStatus
 import com.neoterux.easyfact.data.repository.BillingCutoffRepository
 import com.neoterux.easyfact.data.repository.CustomerRepository
@@ -446,6 +447,20 @@ class TemplateEditorViewModelTest {
         assertNull("and is never stored as a price", model.uiState.value.model!!.stepEdit.lines[0].unitPrice)
         model.onLinePriceChange("")
         assertNull(model.uiState.value.model!!.stepEdit.lines[0].unitPrice)
+    }
+
+    @Test
+    fun aStoredPriceWithOnlyTrailingZerosPastTwoDecimalsOpensAsTwoDecimalsUnflagged() = runTest {
+        val customer = rig.customer()
+        val id = (rig.repository.save(templateInput(customerId = customer, lines = listOf(line(price = "12.500")))) as Outcome.Ok).value
+        val model = viewModel(editing(id))
+        model.settled()
+
+        model.openStep(EditorStep.LINE_PRICE, 0)
+
+        assertEquals("12,50", model.uiState.value.priceText)
+        assertFalse(DecimalInput.isFlagged(model.uiState.value.priceText))
+        assertEquals(0, BigDecimal("12.5").compareTo(model.uiState.value.model!!.stepEdit.lines[0].unitPrice))
     }
 
     @Test

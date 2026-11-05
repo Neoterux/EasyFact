@@ -41,6 +41,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.math.BigDecimal
 import java.time.Clock
 import java.time.YearMonth
 import kotlin.coroutines.cancellation.CancellationException
@@ -467,8 +468,19 @@ class TemplateEditorViewModel internal constructor(
 
     private fun priceTextOf(model: EditorModel): String {
         val price = model.stepIndex?.let { model.stepEdit.lines.getOrNull(it) }?.unitPrice
-        return price?.toPlainString()?.replace('.', ',').orEmpty()
+        return price?.let(::plainPriceOf)?.replace('.', ',').orEmpty()
     }
+
+    /**
+     * A stored price as plain digits. One that only has trailing zeros past two decimals (12.500) opens at two
+     * decimals, exactly and without rounding, so reopening it never flags a price the validator accepts.
+     */
+    private fun plainPriceOf(price: BigDecimal): String =
+        if (price.scale() > DecimalInput.MAX_DECIMALS && !DecimalInput.isTooPrecise(price)) {
+            price.setScale(DecimalInput.MAX_DECIMALS).toPlainString()
+        } else {
+            price.toPlainString()
+        }
 
     private fun creditTextOf(model: EditorModel): String =
         model.stepEdit.creditTerm?.days?.takeIf { it > 0 }?.toString().orEmpty()

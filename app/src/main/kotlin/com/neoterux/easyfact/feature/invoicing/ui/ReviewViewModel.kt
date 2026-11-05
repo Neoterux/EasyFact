@@ -460,16 +460,28 @@ class ReviewViewModel internal constructor(
         }
     }
 
-    /** The stored draft with what the user has typed laid over it, so totals follow the keyboard, not the database. */
+    /**
+     * The stored draft with what the user has typed laid over it, so totals follow the keyboard, not the database.
+     *
+     * A stored value that needs more than two decimals, with nothing typed over it, is left out: the field shows it
+     * as flagged text, so the totals and Emitir count it as missing instead of as a number. Nothing is written; the
+     * stored value stays until the user types (D-09, D-10).
+     */
     private fun overlay(snapshot: DraftSnapshot, fields: Map<Long, String>, lump: String?): DraftSnapshot {
-        val quantities = snapshot.quantities.toMutableMap()
+        val quantities = snapshot.quantities
+            .filter { (lineId, value) -> lineId in fields || !DecimalInput.isTooPrecise(value) }
+            .toMutableMap()
         for ((lineId, text) in fields) {
             val value = DecimalInput.parse(text)
             if (value == null) quantities.remove(lineId) else quantities[lineId] = value
         }
         return snapshot.copy(
             quantities = quantities,
-            lumpSum = if (lump == null) snapshot.lumpSum else DecimalInput.parse(lump),
+            lumpSum = if (lump == null) {
+                snapshot.lumpSum?.takeUnless { DecimalInput.isTooPrecise(it) }
+            } else {
+                DecimalInput.parse(lump)
+            },
         )
     }
 

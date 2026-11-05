@@ -20,6 +20,7 @@ package com.neoterux.easyfact.feature.invoicing
 import androidx.lifecycle.viewModelScope
 import com.neoterux.easyfact.core.log.LogSink
 import com.neoterux.easyfact.core.log.Logger
+import com.neoterux.easyfact.core.ui.DecimalInput
 import com.neoterux.easyfact.feature.customers.domain.Customer
 import com.neoterux.easyfact.feature.invoicing.ReviewFixtures.consumidorFinal
 import com.neoterux.easyfact.feature.invoicing.ReviewFixtures.customer
@@ -282,6 +283,54 @@ class ReviewViewModelTest {
         assertEquals("1.234,50", model.uiState.value.fieldText[1L])
         val last = rig.quantityWrites.last { it.first == 1L }.second
         assertEquals(0, BigDecimal("1234.50").compareTo(last))
+    }
+
+    // --- Values read back from storage ----------------------------------------------------------------------------
+
+    @Test
+    fun aStoredQuantityNeedingAThirdDecimalShowsFlaggedAndCountsAsMissingWithoutAWrite() {
+        val rig = Rig(initial = snapshot(quantities = mapOf(1L to "0.333", 2L to "2")))
+        val model = rig.viewModel()
+        val state = model.uiState.value
+
+        assertEquals("0,333", state.fieldText[1L])
+        assertTrue(DecimalInput.isFlagged(state.fieldText.getValue(1L)))
+        assertEquals(1, state.model?.missingInputs)
+        assertEquals(EmitirState.Disabled(EmitirBlock.MissingInputs(1)), state.emitir)
+        assertTrue(rig.quantityWrites.isEmpty())
+    }
+
+    @Test
+    fun aStoredQuantityWithOnlyTrailingZerosPastTwoDecimalsShowsUnflaggedAndCounts() {
+        val rig = Rig(initial = snapshot(quantities = mapOf(1L to "2.500", 2L to "1")))
+        val state = rig.viewModel().uiState.value
+
+        assertEquals("2,5", state.fieldText[1L])
+        assertFalse(DecimalInput.isFlagged(state.fieldText.getValue(1L)))
+        assertEquals(0, state.model?.missingInputs)
+    }
+
+    @Test
+    fun typingOverAFlaggedStoredQuantityMakesTheLineCountAgain() {
+        val rig = Rig(initial = snapshot(quantities = mapOf(1L to "0.333", 2L to "2")))
+        val model = rig.viewModel()
+
+        model.onQuantityChange(1L, "1")
+
+        assertEquals(0, model.uiState.value.model?.missingInputs)
+        assertEquals(1, rig.quantityWrites.size)
+        assertEquals(0, BigDecimal("1").compareTo(rig.quantityWrites.single().second))
+    }
+
+    @Test
+    fun aStoredLumpSumNeedingAThirdDecimalShowsFlaggedAndCountsAsMissingWithoutAWrite() {
+        val rig = lumpSumRig("12.345")
+        val state = rig.viewModel().uiState.value
+
+        assertEquals("12,345", state.lumpSumText)
+        assertTrue(DecimalInput.isFlagged(state.lumpSumText))
+        assertEquals(1, state.model?.missingInputs)
+        assertTrue(rig.lumpWrites.isEmpty())
     }
 
     @Test
