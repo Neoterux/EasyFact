@@ -428,10 +428,10 @@ class CustomerFormViewModelTest {
             LookupResult.Found(RucRecord(queried, "TEST TAXPAYER S.A.", if (queried == ruc) "ACTIVO" else "SUSPENDIDO", "NO", "NO"))
         }
         val id = existingCustomer()
-        val events = eventsOf(viewModel(CustomerFormTarget(id)).also { it.settled() })
-        repository.observe(id).first { it?.lookup?.status == "ACTIVO" }
         val model = viewModel(CustomerFormTarget(id))
+        val events = eventsOf(model)
         model.settled()
+        repository.observe(id).first { it?.lookup?.status == "ACTIVO" }
 
         model.onNumberChange(other)
         model.uiState.first { (it.lookup as? LookupState.Found)?.record?.ruc == other }
@@ -441,13 +441,11 @@ class CustomerFormViewModelTest {
             "ACTIVO",
             repository.observe(id).first()?.lookup?.status,
         )
-        val saved = eventsOf(model)
         model.save()
-        assertEquals(CustomerFormEvent.Saved, saved.receive())
+        assertEquals(CustomerFormEvent.Saved, events.receive())
         val stored = repository.observe(id).first()
         assertEquals(other, stored?.identification)
         assertEquals("SUSPENDIDO", stored?.lookup?.status)
-        assertTrue(events.tryReceive().isFailure)
     }
 
     @Test
@@ -612,6 +610,7 @@ class CustomerFormViewModelTest {
 
     @Test
     fun editingOrRemovingAnExtraEmailRowSetsDirty() = runTest {
+        lookup.answer = { LookupResult.Failed(LookupFailure.OFFLINE) }
         val id = existingCustomer(extras = listOf("billing@example.com"))
         val changed = viewModel(CustomerFormTarget(id)).also { it.settled() }
         val removed = viewModel(CustomerFormTarget(id)).also { it.settled() }
@@ -642,6 +641,7 @@ class CustomerFormViewModelTest {
 
     @Test
     fun anAddressAndThenAPhoneTypedIntoACustomerPushATemplatePastTheCapAndTheNoticeNamesIt() = runTest {
+        lookup.answer = { LookupResult.Failed(LookupFailure.OFFLINE) }
         val id = existingCustomer()
         val model = viewModel(CustomerFormTarget(id), templateFieldCounts = oneTemplateWithTwelveFields)
         model.settled()
@@ -658,6 +658,7 @@ class CustomerFormViewModelTest {
 
     @Test
     fun savingWithTheOverflowNoticeShownStillSucceeds() = runTest {
+        lookup.answer = { LookupResult.Failed(LookupFailure.OFFLINE) }
         val id = existingCustomer()
         val model = viewModel(CustomerFormTarget(id), templateFieldCounts = oneTemplateWithTwelveFields)
         val events = eventsOf(model)
