@@ -21,6 +21,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.neoterux.easyfact.core.log.Logger
 import com.neoterux.easyfact.core.ui.DecimalInput
+import com.neoterux.easyfact.data.repository.BillingCutoffRepository
 import com.neoterux.easyfact.data.repository.CustomerRepository
 import com.neoterux.easyfact.data.repository.TemplateRepository
 import com.neoterux.easyfact.feature.customers.domain.Customer
@@ -31,6 +32,7 @@ import com.neoterux.easyfact.feature.templates.domain.LineDefinition
 import com.neoterux.easyfact.feature.templates.domain.PaymentChoices
 import com.neoterux.easyfact.feature.templates.domain.Template
 import com.neoterux.easyfact.feature.templates.domain.TemplateInput
+import com.neoterux.easyfact.feature.templates.domain.TemplatePreview
 import com.neoterux.easyfact.feature.templates.domain.TemplateSaveError
 import com.neoterux.easyfact.feature.templates.domain.TemplateStrategy
 import com.neoterux.easyfact.invoicing.mapping.PaymentMethod
@@ -39,6 +41,8 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.Clock
+import java.time.YearMonth
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -58,6 +62,11 @@ import kotlinx.coroutines.launch
  * never discards an edit; a successful save reloads the template from the repository, so the editor shows what was
  * stored (cleaned text, stable line ids) and is no longer dirty.
  *
+ * The preview resolves the template being edited, step edits included, with core's resolver for
+ * [TemplateEditorUiState.previewMonth], which has its own state and no forward limit (D-26). Duplicate (D-27) first proves the copy can be made, so a
+ * failure shows in the failure slot of the editor the user is on, and then asks the screen to open the copy; the new
+ * editor builds it again from [TemplateEditorTarget.copyOfTemplateId] with the localised suffix the route passes in.
+ *
  * The primary constructor takes plain functions so a test can drive it; Hilt uses the assisted one. A storage
  * exception is caught at this boundary and shown through the failure slot, because the repository types only the
  * refusals it can name.
@@ -65,33 +74,47 @@ import kotlinx.coroutines.launch
 @HiltViewModel(assistedFactory = TemplateEditorViewModel.Factory::class)
 class TemplateEditorViewModel internal constructor(
     private val target: TemplateEditorTarget,
+    private val copySuffix: String,
     private val getTemplate: suspend (Long) -> Template?,
     private val saveTemplate: suspend (TemplateInput) -> Outcome<Long, TemplateSaveError>,
+    private val duplicateTemplate: suspend (Long, String) -> Outcome<TemplateInput, TemplateSaveError>,
     private val observeCustomers: () -> Flow<List<Customer>>,
+    private val defaultPeriod: suspend () -> YearMonth,
+    private val clock: Clock,
     private val logger: Logger,
 ) : ViewModel() {
 
     @AssistedInject
     constructor(
         @Assisted target: TemplateEditorTarget,
+        @Assisted copySuffix: String,
         templates: TemplateRepository,
         customers: CustomerRepository,
+        cutoff: BillingCutoffRepository,
+        clock: Clock,
         logger: Logger,
     ) : this(
         target = target,
+        copySuffix = copySuffix,
         getTemplate = templates::get,
         saveTemplate = templates::save,
+        duplicateTemplate = templates::duplicate,
         observeCustomers = customers::observeAll,
+        defaultPeriod = cutoff::defaultPeriodNow,
+        clock = clock,
         logger = logger,
     )
 
-    /** Creates the state holder for the template a navigation entry carries. */
+    /**
+     * Creates the state holder for the template a navigation entry carries. The route passes [copySuffix], the
+     * localised text appended to the name of a copy, so no wording lives here.
+     */
     @AssistedFactory
     interface Factory {
-        fun create(target: TemplateEditorTarget): TemplateEditorViewModel
+        fun create(target: TemplateEditorTarget, copySuffix: String): TemplateEditorViewModel
     }
 
-    private val mutableState = MutableStateFlow(TemplateEditorUiState())
+    private val mutableState = MutableStateFlow(TemplateEditorUiState(previewMonth = YearMonth.now(clock)))
     val uiState: StateFlow<TemplateEditorUiState> = mutableState.asStateFlow()
 
     private val eventChannel = Channel<TemplateEditorEvent>(Channel.BUFFERED)
@@ -207,6 +230,41 @@ class TemplateEditorViewModel internal constructor(
 
     fun onFieldValueChange(index: Int, text: String) = edit { it.editField(index) { field -> field.copy(valuePattern = text) } }
 
+    // --- Preview ------------------------------------------------------------------------------------------------
+
+    /** The preview step's month, one earlier. Its state is its own: it never changes what is edited. */
+    fun onPreviousPreviewMonth() = update { it.copy(previewMonth = it.previewMonth.minusMonths(1)) }
+
+    /** The preview step's month, one later, without limit: it is a rehearsal, not an invoice (D-26). */
+    fun onNextPreviewMonth() = update { it.copy(previewMonth = it.previewMonth.plusMonths(1)) }
+
+    // --- Duplicate ----------------------------------------------------------------------------------------------
+
+    /**
+     * "Duplicar plantilla", offered only on a saved template with no unsaved changes. The copy is built once here
+     * to prove it can be, and then the screen is asked to open the editor on it; a failure stays in this editor's
+     * failure slot with every edit untouched.
+     */
+    fun duplicate() {
+        val state = mutableState.value
+        val model = state.model ?: return
+        val templateId = model.saved?.id
+        if (templateId == null || state.saving || state.loading || !model.canDuplicate) return
+        update { it.copy(saving = true) }
+        viewModelScope.launch {
+            val made = try {
+                duplicateTemplate(templateId, copySuffix) is Outcome.Ok
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) {
+                logger.error(TAG, "template duplicate failed", failure)
+                false
+            }
+            update { it.copy(saving = false, failure = if (made) null else EditorFailure.DuplicateFailed) }
+            if (made) sendEvent(TemplateEditorEvent.OpenCopy(templateId))
+        }
+    }
+
     // --- Save ---------------------------------------------------------------------------------------------------
 
     /**
@@ -293,17 +351,46 @@ class TemplateEditorViewModel internal constructor(
     }
 
     private suspend fun load() {
+        var failure: EditorFailure? = null
         val model: EditorModel? = try {
             val templateId = target.templateId
-            if (templateId != null) getTemplate(templateId)?.let(::savedModel) else newModel()
+            val copyOf = target.copyOfTemplateId
+            when {
+                templateId != null -> getTemplate(templateId)?.let(::savedModel)
+                copyOf != null -> when (val copy = duplicateTemplate(copyOf, copySuffix)) {
+                    is Outcome.Ok -> copyModel(copy.value)
+                    is Outcome.Err -> {
+                        failure = EditorFailure.DuplicateFailed
+                        null
+                    }
+                }
+                else -> newModel()
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) {
-            logger.error(TAG, "template load failed", failure)
+        } catch (@Suppress("TooGenericExceptionCaught") thrown: Exception) {
+            logger.error(TAG, "template load failed", thrown)
+            if (target.copyOfTemplateId != null) failure = EditorFailure.DuplicateFailed
             null
         }
-        update { it.copy(loading = false, loadFailed = model == null, model = model) }
+        val month = try {
+            defaultPeriod()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (@Suppress("TooGenericExceptionCaught") thrown: Exception) {
+            logger.error(TAG, "default period failed", thrown)
+            YearMonth.now(clock)
+        }
+        update {
+            it.copy(loading = false, loadFailed = model == null, model = model, previewMonth = month, failure = failure)
+        }
     }
+
+    /**
+     * An unsaved copy of a template (D-27): nothing is saved, so both locks are open and the strategy and the
+     * customer can change; the original's customer stays preselected. A lock of the original is never carried over.
+     */
+    private fun copyModel(input: TemplateInput) = EditorModel(saved = null, applied = input)
 
     /** A saved template: the strategy is locked from the start (OD-4) and the customer once a document exists (D-30). */
     private fun savedModel(template: Template): EditorModel {
@@ -393,17 +480,22 @@ class TemplateEditorViewModel internal constructor(
 
     /**
      * The parts of the state that follow from the customer list and the model: the picker rows (active customers
-     * only, D-21), the chosen customer's name and the budget facts of the chosen customer.
+     * only, D-21), the chosen customer's name, the budget facts of the chosen customer and the preview of the template
+     * being edited.
      */
     private fun derive(state: TemplateEditorUiState): TemplateEditorUiState {
         val customers = allCustomers
         val chosen = state.model?.stepEdit?.customerId?.let { id -> customers.firstOrNull { it.id == id } }
+        val model = state.model?.withCustomerFacts(chosen?.address != null, chosen?.phone != null)
         return state.copy(
             customers = customers.filter { it.archivedFrom == null }.map {
                 CustomerChoice(it.id, it.legalName, it.identification, it.builtIn)
             },
             customerName = chosen?.legalName,
-            model = state.model?.withCustomerFacts(chosen?.address != null, chosen?.phone != null),
+            model = model,
+            preview = model?.let {
+                TemplatePreview.resolve(it.stepEdit, chosen?.legalName.orEmpty(), chosen?.identification.orEmpty(), state.previewMonth)
+            },
         )
     }
 

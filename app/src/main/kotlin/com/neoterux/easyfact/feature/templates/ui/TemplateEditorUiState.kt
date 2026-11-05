@@ -19,6 +19,8 @@ package com.neoterux.easyfact.feature.templates.ui
 
 import com.neoterux.easyfact.feature.templates.domain.EditorModel
 import com.neoterux.easyfact.feature.templates.domain.TemplateFieldError
+import com.neoterux.easyfact.feature.templates.domain.TemplatePreviewResult
+import java.time.YearMonth
 
 /**
  * Which template the editor opens on. [templateId] is a saved template to edit; [copyOfTemplateId] is a template to
@@ -64,6 +66,8 @@ enum class EditorFailure {
  * - [model] is the whole step model; `null` while [loading] and when [loadFailed].
  * - [customers] are the active customers the customer step lists; [customerName] is the name of the customer the
  *   open step has chosen, archived or not, so the overview can still name a customer who has since been archived.
+ * - [previewMonth] is the preview step's own month, starting on the worklist's default period and with no forward
+ *   limit (D-26); [preview] resolves the template being edited for it, or is `null` while nothing is loaded.
  * - [priceText] and [creditDaysText] are what the open price and credit fields show, exactly as filtered: a typed
  *   `40,` must keep its comma, which a number cannot hold.
  * - [fieldErrors] are the typed faults of the last refused save, cleared by the next edit.
@@ -72,11 +76,13 @@ enum class EditorFailure {
  * [toString] is a fixed string: the state holds the user's patterns and a customer's name.
  */
 data class TemplateEditorUiState(
+    val previewMonth: YearMonth,
     val loading: Boolean = true,
     val loadFailed: Boolean = false,
     val model: EditorModel? = null,
     val customers: List<CustomerChoice> = emptyList(),
     val customerName: String? = null,
+    val preview: TemplatePreviewResult? = null,
     val priceText: String = "",
     val creditDaysText: String = "",
     val fieldErrors: List<TemplateFieldError> = emptyList(),
