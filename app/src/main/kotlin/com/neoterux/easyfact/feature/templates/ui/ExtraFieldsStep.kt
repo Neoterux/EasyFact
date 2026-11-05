@@ -155,8 +155,8 @@ private fun ExtraFieldCard(
                 if (warning.part == PreviewPart.FIELD_NAME && warning.index == index) LengthWarningNotice(warning)
             }
             OutlinedTextField(
-                value = valueState.value,
-                onValueChange = { applyTyped(valueState, it, onValueChange) },
+                value = valueState.shownFor(field.value),
+                onValueChange = { applyTyped(valueState, it, field.value, onValueChange) },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text(text = stringResource(R.string.template_steps_field_value_label)) },
                 isError = valueError != null,
@@ -173,11 +173,7 @@ private fun ExtraFieldCard(
             TokenChips(
                 fieldLabel = stringResource(R.string.template_steps_field_value),
                 exampleMonth = exampleMonth,
-                onInsert = { chip ->
-                    val inserted = valueState.value.withToken(chip.token)
-                    valueState.value = inserted
-                    onValueChange(inserted.text)
-                },
+                onInsert = { chip -> insertToken(valueState, field.value, chip.token, onValueChange) },
             )
             TextButton(onClick = onRemove) {
                 Text(text = stringResource(R.string.template_steps_remove_field))

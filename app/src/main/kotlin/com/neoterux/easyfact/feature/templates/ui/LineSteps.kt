@@ -37,7 +37,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -149,24 +148,40 @@ private fun LineRow(line: LineRowUi, onClick: () -> Unit) {
 private enum class PatternField { CODE, DESCRIPTION }
 
 /**
- * A text field value that follows [text] from outside. The cursor and selection live here, so a chip can write at the
- * cursor; the text is replaced only when the owner of the state changed it to something else (a filtered or cleaned
- * value), never on a selection-only change.
+ * The state behind a pattern field whose text belongs to someone else. It holds a [TextFieldValue] only so the cursor
+ * and selection survive and a chip can write at the cursor; the text shown is always the owner's, through [shownFor].
+ * An edit the owner drops or rewrites therefore never leaves characters on screen that the model does not hold,
+ * the way `BasicTextField(value: String)` behaves.
  */
 @Composable
-internal fun rememberFieldValue(text: String): MutableState<TextFieldValue> {
-    val state = remember { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
-    LaunchedEffect(text) {
-        if (state.value.text != text) state.value = TextFieldValue(text, TextRange(text.length))
-    }
-    return state
+internal fun rememberFieldValue(initial: String): MutableState<TextFieldValue> =
+    remember { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
+
+/** What the field shows: the held cursor and selection over the owner's [text] (clamped to it). */
+internal fun MutableState<TextFieldValue>.shownFor(text: String): TextFieldValue =
+    value.let { if (it.text == text) it else it.copy(text = text) }
+
+/** Keeps the typed cursor and reports the text to the owner only when it differs from the [ownerText] it shows. */
+internal fun applyTyped(
+    state: MutableState<TextFieldValue>,
+    typed: TextFieldValue,
+    ownerText: String,
+    onTextChange: (String) -> Unit,
+) {
+    state.value = typed
+    if (typed.text != ownerText) onTextChange(typed.text)
 }
 
-/** Applies [typed] to [state] and reports the text to the owner only when the text itself changed. */
-internal fun applyTyped(state: MutableState<TextFieldValue>, typed: TextFieldValue, onTextChange: (String) -> Unit) {
-    val changed = typed.text != state.value.text
-    state.value = typed
-    if (changed) onTextChange(typed.text)
+/** Writes [token] at the cursor of the field [state] shows over [ownerText] and reports the new text. */
+internal fun insertToken(
+    state: MutableState<TextFieldValue>,
+    ownerText: String,
+    token: String,
+    onTextChange: (String) -> Unit,
+) {
+    val inserted = state.shownFor(ownerText).withToken(token)
+    state.value = inserted
+    onTextChange(inserted.text)
 }
 
 /**
@@ -203,8 +218,8 @@ fun LineTextStep(
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
-            value = codeState.value,
-            onValueChange = { applyTyped(codeState, it, onCodeChange) },
+            value = codeState.shownFor(code),
+            onValueChange = { applyTyped(codeState, it, code, onCodeChange) },
             modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) lastFocused = PatternField.CODE },
             label = { Text(text = codeLabel) },
             isError = codeError != null,
@@ -219,8 +234,8 @@ fun LineTextStep(
         PatternPreview(item = codePreview, part = PreviewPart.CODE, lineIndex = lineIndex, lengthWarnings = lengthWarnings)
 
         OutlinedTextField(
-            value = descriptionState.value,
-            onValueChange = { applyTyped(descriptionState, it, onDescriptionChange) },
+            value = descriptionState.shownFor(description),
+            onValueChange = { applyTyped(descriptionState, it, description, onDescriptionChange) },
             modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) lastFocused = PatternField.DESCRIPTION },
             label = { Text(text = descriptionLabel) },
             isError = descriptionError != null,
@@ -240,16 +255,8 @@ fun LineTextStep(
             exampleMonth = exampleMonth,
             onInsert = { chip ->
                 when (lastFocused) {
-                    PatternField.CODE -> {
-                        val inserted = codeState.value.withToken(chip.token)
-                        codeState.value = inserted
-                        onCodeChange(inserted.text)
-                    }
-                    PatternField.DESCRIPTION -> {
-                        val inserted = descriptionState.value.withToken(chip.token)
-                        descriptionState.value = inserted
-                        onDescriptionChange(inserted.text)
-                    }
+                    PatternField.CODE -> insertToken(codeState, code, chip.token, onCodeChange)
+                    PatternField.DESCRIPTION -> insertToken(descriptionState, description, chip.token, onDescriptionChange)
                 }
             },
         )

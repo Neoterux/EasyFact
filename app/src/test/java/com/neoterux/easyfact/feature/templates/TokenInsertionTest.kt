@@ -17,10 +17,14 @@
 
 package com.neoterux.easyfact.feature.templates
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.neoterux.easyfact.feature.templates.ui.TokenChip
 import com.neoterux.easyfact.feature.templates.ui.TokenInsertion
+import com.neoterux.easyfact.feature.templates.ui.applyTyped
+import com.neoterux.easyfact.feature.templates.ui.insertToken
+import com.neoterux.easyfact.feature.templates.ui.shownFor
 import com.neoterux.easyfact.feature.templates.ui.withToken
 import com.neoterux.easyfact.invoicing.placeholder.BillingPeriod
 import com.neoterux.easyfact.invoicing.placeholder.PlaceholderContext
@@ -79,6 +83,51 @@ class TokenInsertionTest {
 
         assertEquals("Servicios {MM}", inserted.text)
         assertEquals(TextRange(14), inserted.selection)
+    }
+
+    // --- The field state behind the pattern fields --------------------------------------------------
+
+    @Test
+    fun aFieldShowsTheOwnersTextOverTheHeldCursor() {
+        val state = mutableStateOf(TextFieldValue("abcdef", TextRange(6)))
+
+        assertEquals(TextFieldValue("abcdef", TextRange(6)), state.shownFor("abcdef"))
+        // The owner rewrote the text to something shorter: its text wins and the cursor is clamped to it.
+        assertEquals(TextFieldValue("abc", TextRange(3)), state.shownFor("abc"))
+    }
+
+    @Test
+    fun anEditTheOwnerDroppedDoesNotStayOnScreen() {
+        val state = mutableStateOf(TextFieldValue("ab", TextRange(2)))
+        val reported = mutableListOf<String>()
+
+        applyTyped(state, TextFieldValue("abc", TextRange(3)), ownerText = "ab") { reported += it }
+
+        assertEquals(listOf("abc"), reported)
+        // The owner still holds "ab" (it ignored the edit), so that is what the field shows.
+        assertEquals("ab", state.shownFor("ab").text)
+    }
+
+    @Test
+    fun aSelectionOnlyChangeIsNotReportedToTheOwner() {
+        val state = mutableStateOf(TextFieldValue("abc", TextRange(3)))
+        val reported = mutableListOf<String>()
+
+        applyTyped(state, TextFieldValue("abc", TextRange(1)), ownerText = "abc") { reported += it }
+
+        assertEquals(emptyList<String>(), reported)
+        assertEquals(TextRange(1), state.shownFor("abc").selection)
+    }
+
+    @Test
+    fun aChipWritesAtTheHeldCursorAndReportsTheNewText() {
+        val state = mutableStateOf(TextFieldValue("Servicios ", TextRange(10)))
+        val reported = mutableListOf<String>()
+
+        insertToken(state, ownerText = "Servicios ", token = "{MM}") { reported += it }
+
+        assertEquals(listOf("Servicios {MM}"), reported)
+        assertEquals(TextRange(14), state.value.selection)
     }
 
     // --- The chip definitions ----------------------------------------------------------------------
