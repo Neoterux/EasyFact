@@ -1,0 +1,68 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
+    <!--
+        Customer form strings (Phase 5, screen S6, CUST-01..07). Spanish (Ecuador), "usted" register. The copy
+        follows 05-UI-SPEC; SetupStringsTest gates this file. Document content (the legal name, the status the SRI
+        reported) arrives as format arguments and is never written here.
+    -->
+
+    <!-- Frame and fields -->
+    <string name="customer_form_title">Cliente</string>
+    <string name="customer_form_type_label">Tipo de identificación</string>
+    <string name="customer_form_type_ruc">RUC</string>
+    <string name="customer_form_type_cedula">Cédula</string>
+    <string name="customer_form_type_passport">Pasaporte</string>
+    <string name="customer_form_type_foreign">Identificación del exterior</string>
+    <string name="customer_form_type_consumidor_final">Consumidor final</string>
+    <string name="customer_form_number_label">Número de identificación</string>
+    <string name="customer_form_name_label">Nombre o razón social</string>
+    <string name="customer_form_name_prefilled">Nombre tomado del SRI. Puede cambiarlo.</string>
+    <string name="customer_form_email_label">Correo para facturas</string>
+    <string name="customer_form_email_help">Es el correo de su cliente. Ahí recibirá la factura.</string>
+    <string name="customer_form_extra_label">Otro correo</string>
+    <string name="customer_form_extra_help">Estos correos se usan solo al enviar la factura.</string>
+    <string name="customer_form_extra_add">Agregar otro correo</string>
+    <string name="customer_form_extra_remove">Quitar correo</string>
+    <string name="customer_form_address_label">Dirección (opcional)</string>
+    <string name="customer_form_phone_label">Teléfono (opcional)</string>
+    <string name="customer_form_notes_label">Notas (opcional)</string>
+
+    <!-- Actions and failures -->
+    <string name="customer_form_save">Guardar cliente</string>
+    <string name="customer_form_saving">Guardando...</string>
+    <string name="customer_form_save_failed">No se pudo guardar. Inténtelo de nuevo.</string>
+    <string name="customer_form_load_failed">No se pudo cargar la información. Salga de esta pantalla y vuelva a entrar. Si sigue igual, cierre la aplicación y ábrala otra vez.</string>
+
+    <!-- Lookup block -->
+    <string name="customer_form_lookup_running">Consultando al SRI...</string>
+    <string name="customer_form_lookup_found">Datos del SRI - consultado el %1$s</string>
+    <string name="customer_form_lookup_status">Estado en el SRI: %1$s</string>
+    <string name="customer_form_lookup_failed">No se pudo consultar el SRI</string>
+    <string name="customer_form_lookup_retry">Consultar el RUC de nuevo</string>
+    <string name="customer_form_lookup_offline">Sin conexión. Puede escribir los datos usted mismo y consultar más tarde.</string>
+    <string name="customer_form_lookup_no_answer">El SRI no respondió. Puede escribir los datos usted mismo y consultar más tarde.</string>
+    <string name="customer_form_lookup_unexpected">El SRI respondió algo que la aplicación no entiende. Puede escribir los datos usted mismo.</string>
+    <string name="customer_form_lookup_not_found">El SRI no encontró este RUC. Puede escribir los datos usted mismo.</string>
+
+    <!-- Taxpayer conditions: status takes the status and the date, the two flags take the date -->
+    <string name="customer_form_warning_status">El SRI tiene este RUC como «%1$s». Puede guardarlo, pero revíselo antes de facturar. Consultado el %2$s.</string>
+    <string name="customer_form_warning_ghost">El SRI marca este RUC como «contribuyente fantasma». Puede guardarlo, pero confirme los datos de su cliente antes de facturarle. Consultado el %1$s.</string>
+    <string name="customer_form_warning_nonexistent">El SRI marca este RUC con «transacciones inexistentes». Puede guardarlo, pero confirme los datos de su cliente antes de facturarle. Consultado el %1$s.</string>
+
+    <!-- A typed address or phone would push a template past the document's entry cap -->
+    <string name="customer_form_warning_template_overflow">Con esta dirección o este teléfono, la plantilla «%1$s» pasaría de los 15 datos adicionales que acepta el SRI. Puede guardar igual; antes de emitir con esa plantilla, quite uno de sus datos adicionales.</string>
+
+    <!-- Field errors, shown under their own field -->
+    <string name="customer_form_error_identification_required">Escriba el número de identificación.</string>
+    <string name="customer_form_error_ruc_invalid">El número de RUC no es válido. Revíselo.</string>
+    <string name="customer_form_error_cedula_invalid">El número de cédula no es válido. Revíselo.</string>
+    <string name="customer_form_error_identification_invalid">El número de identificación no es válido. Revíselo.</string>
+    <string name="customer_form_error_too_long">Use como máximo %1$d caracteres.</string>
+    <string name="customer_form_error_name_required">Escriba el nombre o la razón social.</string>
+    <string name="customer_form_error_email_required">Escriba el correo de su cliente.</string>
+    <string name="customer_form_error_email_invalid">Escriba un correo válido, por ejemplo nombre@example.com.</string>
+    <string name="customer_form_error_required_other">Escriba este dato.</string>
+    <string name="customer_form_error_too_many_extra_emails">Puede agregar como máximo %1$d correos adicionales.</string>
+    <string name="customer_form_error_unsupported_characters">Quite los símbolos o emojis de este campo.</string>
+    <string name="customer_form_error_duplicate">Ya tiene un cliente con esta identificación.</string>
+    <string name="customer_form_error_duplicate_archived">Ya tiene un cliente archivado con esta identificación. Restáurelo desde la lista de clientes.</string>
+</resources>
