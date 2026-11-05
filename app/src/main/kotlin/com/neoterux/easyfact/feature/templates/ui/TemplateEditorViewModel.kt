@@ -1,0 +1,418 @@
+/*
+ * Copyright (C) 2026 the EasyFact contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+package com.neoterux.easyfact.feature.templates.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.neoterux.easyfact.core.log.Logger
+import com.neoterux.easyfact.core.ui.DecimalInput
+import com.neoterux.easyfact.data.repository.CustomerRepository
+import com.neoterux.easyfact.data.repository.TemplateRepository
+import com.neoterux.easyfact.feature.customers.domain.Customer
+import com.neoterux.easyfact.feature.templates.domain.CreditTermSetting
+import com.neoterux.easyfact.feature.templates.domain.EditorModel
+import com.neoterux.easyfact.feature.templates.domain.EditorStep
+import com.neoterux.easyfact.feature.templates.domain.LineDefinition
+import com.neoterux.easyfact.feature.templates.domain.PaymentChoices
+import com.neoterux.easyfact.feature.templates.domain.Template
+import com.neoterux.easyfact.feature.templates.domain.TemplateInput
+import com.neoterux.easyfact.feature.templates.domain.TemplateSaveError
+import com.neoterux.easyfact.feature.templates.domain.TemplateStrategy
+import com.neoterux.easyfact.invoicing.mapping.PaymentMethod
+import com.neoterux.easyfact.invoicing.result.Outcome
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/**
+ * State holder of the template editor (UI-SPEC S8, TMPL-01..07). The rules are the pure [EditorModel]'s; this class
+ * loads a template, applies the user's actions to the model, keeps the texts of the price and credit fields, and
+ * saves.
+ *
+ * Edits stay in memory until [save]. A refused or failed save goes to the failure slot or to [fieldErrors] and
+ * never discards an edit; a successful save reloads the template from the repository, so the editor shows what was
+ * stored (cleaned text, stable line ids) and is no longer dirty.
+ *
+ * The primary constructor takes plain functions so a test can drive it; Hilt uses the assisted one. A storage
+ * exception is caught at this boundary and shown through the failure slot, because the repository types only the
+ * refusals it can name.
+ */
+@HiltViewModel(assistedFactory = TemplateEditorViewModel.Factory::class)
+class TemplateEditorViewModel internal constructor(
+    private val target: TemplateEditorTarget,
+    private val getTemplate: suspend (Long) -> Template?,
+    private val saveTemplate: suspend (TemplateInput) -> Outcome<Long, TemplateSaveError>,
+    private val observeCustomers: () -> Flow<List<Customer>>,
+    private val logger: Logger,
+) : ViewModel() {
+
+    @AssistedInject
+    constructor(
+        @Assisted target: TemplateEditorTarget,
+        templates: TemplateRepository,
+        customers: CustomerRepository,
+        logger: Logger,
+    ) : this(
+        target = target,
+        getTemplate = templates::get,
+        saveTemplate = templates::save,
+        observeCustomers = customers::observeAll,
+        logger = logger,
+    )
+
+    /** Creates the state holder for the template a navigation entry carries. */
+    @AssistedFactory
+    interface Factory {
+        fun create(target: TemplateEditorTarget): TemplateEditorViewModel
+    }
+
+    private val mutableState = MutableStateFlow(TemplateEditorUiState())
+    val uiState: StateFlow<TemplateEditorUiState> = mutableState.asStateFlow()
+
+    private val eventChannel = Channel<TemplateEditorEvent>(Channel.BUFFERED)
+
+    /** One-shot events; each is delivered once. */
+    val events: Flow<TemplateEditorEvent> = eventChannel.receiveAsFlow()
+
+    /** Every customer, archived ones included: the chosen customer may have been archived since. */
+    @Volatile
+    private var allCustomers: List<Customer> = emptyList()
+
+    init {
+        viewModelScope.launch { observeCustomerList() }
+        viewModelScope.launch { load() }
+    }
+
+    // --- Steps --------------------------------------------------------------------------------------------------
+
+    fun openStep(step: EditorStep, index: Int? = null) = move { it.openStep(step, index) }
+
+    /** The open step's primary action: its edits become part of the in-memory template. */
+    fun applyStep() = move { it.applyStep() }
+
+    /** The open step's back: its edits are dropped and the overview is shown. */
+    fun discardStep() = move { it.discardStep() }
+
+    /**
+     * Back from anywhere: a step goes back to the overview and drops its edits; the overview asks first when the
+     * template is dirty and otherwise leaves.
+     */
+    fun onBack() {
+        val state = mutableState.value
+        if (state.saving) return
+        val model = state.model
+        when {
+            model == null -> sendEvent(TemplateEditorEvent.Close)
+            model.step != EditorStep.OVERVIEW -> move { it.discardStep() }
+            model.dirty -> mutableState.update { it.copy(showDiscardDialog = true) }
+            else -> sendEvent(TemplateEditorEvent.Close)
+        }
+    }
+
+    /** The user confirmed leaving with unsaved changes. */
+    fun onDiscardConfirm() {
+        mutableState.update { it.copy(showDiscardDialog = false) }
+        sendEvent(TemplateEditorEvent.Close)
+    }
+
+    /** The user chose to keep editing. */
+    fun onDiscardDismiss() = mutableState.update { it.copy(showDiscardDialog = false) }
+
+    // --- Edits --------------------------------------------------------------------------------------------------
+
+    fun onNameChange(text: String) = edit { it.editInput { input -> input.copy(name = text) } }
+
+    fun onStrategyChange(strategy: TemplateStrategy) = edit { it.withStrategy(strategy) }
+
+    /** Chooses a customer from the picker; an archived or unknown customer, or a locked customer, is ignored. */
+    fun onCustomerChoose(customerId: Long) {
+        if (allCustomers.none { it.id == customerId && it.archivedFrom == null }) return
+        edit { it.withCustomer(customerId) }
+    }
+
+    fun addLine() = move { it.addLine() }
+
+    fun removeLine(index: Int) = move { it.removeLine(index) }
+
+    fun onLineCodeChange(text: String) = editLine { it.copy(codePattern = text) }
+
+    fun onLineDescriptionChange(text: String) = editLine { it.copy(descriptionPattern = text) }
+
+    /** The unit price of the open line, typed through [DecimalInput]; the field keeps the filtered text as typed. */
+    fun onLinePriceChange(raw: String) {
+        val text = DecimalInput.filter(raw)
+        val price = DecimalInput.parse(text)
+        edit(texts = { it.copy(priceText = text) }) { model ->
+            val index = model.stepIndex
+            if (model.step == EditorStep.LINE_PRICE && index != null && model.stepEdit.strategy != TemplateStrategy.LUMP_SUM) {
+                model.editLine(index) { line -> line.copy(unitPrice = price) }
+            } else {
+                model
+            }
+        }
+    }
+
+    /** Chooses the IVA code of the open line; the app never picks one itself (D-23). */
+    fun onLineIvaChoose(code: String) = editLine { it.copy(ivaCode = code) }
+
+    fun onPaymentChoose(method: PaymentMethod) = edit { it.editInput { input -> input.copy(paymentMethod = method) } }
+
+    /** "Pago a plazo": on starts a term with no days typed yet, which a save refuses until it is filled; off drops it. */
+    fun onCreditToggle(enabled: Boolean) = edit(texts = { it.copy(creditDaysText = "") }) { model ->
+        model.editInput { input ->
+            input.copy(creditTerm = if (enabled) input.creditTerm ?: CreditTermSetting(0) else null)
+        }
+    }
+
+    /** The credit term's days; only digits are kept, at most four (the term is 1..9999 days). */
+    fun onCreditDaysChange(raw: String) {
+        val text = raw.filter { it in '0'..'9' }.take(CREDIT_DAYS_DIGITS)
+        edit(texts = { it.copy(creditDaysText = text) }) { model ->
+            model.editInput { input ->
+                if (input.creditTerm == null) input else input.copy(creditTerm = CreditTermSetting(text.toIntOrNull() ?: 0))
+            }
+        }
+    }
+
+    fun addField() = edit { it.addField() }
+
+    fun removeField(index: Int) = edit { it.removeField(index) }
+
+    fun onFieldNameChange(index: Int, text: String) = edit { it.editField(index) { field -> field.copy(name = text) } }
+
+    fun onFieldValueChange(index: Int, text: String) = edit { it.editField(index) { field -> field.copy(valuePattern = text) } }
+
+    // --- Save ---------------------------------------------------------------------------------------------------
+
+    /**
+     * Stores the applied template. Only the overview offers it, and only when the three required rows are ready. A
+     * refusal or failure is shown and every edit stays; a success reloads the saved template.
+     */
+    fun save() {
+        val state = mutableState.value
+        val model = state.model ?: return
+        if (state.saving || state.loading || !model.canSave) return
+        update { it.copy(saving = true, fieldErrors = emptyList()) }
+        val input = model.applied
+        viewModelScope.launch {
+            val outcome = try {
+                saveTemplate(input)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) {
+                logger.error(TAG, "template save failed", failure)
+                update { it.copy(saving = false, failure = EditorFailure.SaveFailed) }
+                return@launch
+            }
+            when (outcome) {
+                is Outcome.Ok -> finishSave(outcome.value)
+                is Outcome.Err -> update { it.withSaveError(outcome.error) }
+            }
+        }
+    }
+
+    /** Reloads both the saved and the applied template from storage, so the editor is exactly what was stored. */
+    private suspend fun finishSave(id: Long) {
+        val reloaded = try {
+            getTemplate(id)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) {
+            logger.error(TAG, "saved template reload failed", failure)
+            null
+        }
+        if (reloaded == null) {
+            // The save went through, so the editor must not stay open on a template it believes is new: a second
+            // save would create another one. The screen leaves on the event.
+            update { it.copy(saving = false, loadFailed = true, model = null) }
+        } else {
+            update {
+                it.copy(
+                    model = savedModel(reloaded),
+                    saving = false,
+                    failure = null,
+                    fieldErrors = emptyList(),
+                    priceText = "",
+                    creditDaysText = "",
+                    showDiscardDialog = false,
+                )
+            }
+        }
+        sendEvent(TemplateEditorEvent.Saved(id))
+    }
+
+    private fun TemplateEditorUiState.withSaveError(error: TemplateSaveError): TemplateEditorUiState = when (error) {
+        is TemplateSaveError.Fields -> copy(saving = false, failure = null, fieldErrors = error.errors)
+        TemplateSaveError.StrategyLocked -> copy(saving = false, failure = EditorFailure.StrategyLocked)
+        TemplateSaveError.CustomerLocked -> copy(saving = false, failure = EditorFailure.CustomerLocked)
+        TemplateSaveError.CustomerNotAvailable -> copy(saving = false, failure = EditorFailure.CustomerNotAvailable)
+        TemplateSaveError.NotFound, TemplateSaveError.RolledBack -> {
+            logger.error(TAG, "template save refused: ${error::class.simpleName}", null)
+            copy(saving = false, failure = EditorFailure.SaveFailed)
+        }
+    }
+
+    // --- Loading ------------------------------------------------------------------------------------------------
+
+    private suspend fun observeCustomerList() {
+        try {
+            observeCustomers().collect { customers ->
+                allCustomers = customers
+                update { it }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) {
+            logger.error(TAG, "customer list failed", failure)
+        }
+    }
+
+    private suspend fun load() {
+        val model: EditorModel? = try {
+            val templateId = target.templateId
+            if (templateId != null) getTemplate(templateId)?.let(::savedModel) else newModel()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) {
+            logger.error(TAG, "template load failed", failure)
+            null
+        }
+        update { it.copy(loading = false, loadFailed = model == null, model = model) }
+    }
+
+    /** A saved template: the strategy is locked from the start (OD-4) and the customer once a document exists (D-30). */
+    private fun savedModel(template: Template): EditorModel {
+        val input = template.toInput()
+        return EditorModel(
+            saved = input,
+            applied = input,
+            strategyLocked = true,
+            customerLocked = template.customerLocked,
+        )
+    }
+
+    /**
+     * A new template: payment is the suggested method, no credit term, no IVA, and the customer when the editor was
+     * opened from one. Without a customer the editor starts on the customer step (UI-SPEC S8.1).
+     */
+    private fun newModel(): EditorModel {
+        val input = TemplateInput(
+            id = null,
+            customerId = target.customerId,
+            name = "",
+            strategy = null,
+            lines = emptyList(),
+            paymentMethod = PaymentChoices.SUGGESTED,
+            creditTerm = null,
+            extraFields = emptyList(),
+        )
+        val start = if (target.customerId == null) EditorStep.CUSTOMER else EditorStep.OVERVIEW
+        return EditorModel(saved = null, applied = input, step = start)
+    }
+
+    // --- State plumbing -----------------------------------------------------------------------------------------
+
+    /** Applies [change] to the model of a loaded, idle editor and clears the faults of the last refused save. */
+    private fun edit(texts: (TemplateEditorUiState) -> TemplateEditorUiState = { it }, change: (EditorModel) -> EditorModel) {
+        update { state ->
+            val model = state.model
+            if (model == null || state.saving || state.loading) {
+                state
+            } else {
+                val next = change(model)
+                if (next == model) state else texts(state).copy(model = next, fieldErrors = emptyList())
+            }
+        }
+    }
+
+    private fun editLine(change: (LineDefinition) -> LineDefinition) =
+        edit { model ->
+            val index = model.stepIndex
+            if (index != null && (model.step == EditorStep.LINE_TEXT || model.step == EditorStep.LINE_PRICE)) {
+                model.editLine(index, change)
+            } else {
+                model
+            }
+        }
+
+    /** A step transition: the price and credit fields are refilled from the template the new step starts on. */
+    private fun move(change: (EditorModel) -> EditorModel) {
+        update { state ->
+            val model = state.model
+            if (model == null || state.saving || state.loading) {
+                state
+            } else {
+                val next = change(model)
+                state.copy(
+                    model = next,
+                    priceText = if (next.step == EditorStep.LINE_PRICE) priceTextOf(next) else "",
+                    creditDaysText = if (next.step == EditorStep.PAYMENT) creditTextOf(next) else "",
+                    fieldErrors = if (next.applied == model.applied) state.fieldErrors else emptyList(),
+                )
+            }
+        }
+    }
+
+    private fun priceTextOf(model: EditorModel): String {
+        val price = model.stepIndex?.let { model.stepEdit.lines.getOrNull(it) }?.unitPrice
+        return price?.toPlainString()?.replace('.', ',').orEmpty()
+    }
+
+    private fun creditTextOf(model: EditorModel): String =
+        model.stepEdit.creditTerm?.days?.takeIf { it > 0 }?.toString().orEmpty()
+
+    /** Applies [transform] and then brings the customer-derived parts of the state in line with the model. */
+    private fun update(transform: (TemplateEditorUiState) -> TemplateEditorUiState) {
+        mutableState.update { derive(transform(it)) }
+    }
+
+    /**
+     * The parts of the state that follow from the customer list and the model: the picker rows (active customers
+     * only, D-21), the chosen customer's name and the budget facts of the chosen customer.
+     */
+    private fun derive(state: TemplateEditorUiState): TemplateEditorUiState {
+        val customers = allCustomers
+        val chosen = state.model?.stepEdit?.customerId?.let { id -> customers.firstOrNull { it.id == id } }
+        return state.copy(
+            customers = customers.filter { it.archivedFrom == null }.map {
+                CustomerChoice(it.id, it.legalName, it.identification, it.builtIn)
+            },
+            customerName = chosen?.legalName,
+            model = state.model?.withCustomerFacts(chosen?.address != null, chosen?.phone != null),
+        )
+    }
+
+    private fun sendEvent(event: TemplateEditorEvent) {
+        eventChannel.trySend(event)
+    }
+
+    private companion object {
+        const val TAG = "TemplateEditor"
+        const val CREDIT_DAYS_DIGITS = 4
+    }
+}
