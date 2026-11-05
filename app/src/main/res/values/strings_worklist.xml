@@ -1,0 +1,84 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
+    <!--
+        Facturas del mes, the home screen (UI-SPEC S1). Spanish (Ecuador), "usted" register. Every action is a verb
+        plus its object. The headline counts are plurals composed with commas, never one three-argument plural.
+        SetupStringsTest gates this file: Spanish locale declaration, no blank string, no duplicate name, the three
+        Spanish plural quantities. The six state words live in strings_shared_ui.xml.
+    -->
+
+    <string name="worklist_title">Facturas del mes</string>
+
+    <!-- Summary card -->
+    <plurals name="worklist_issued">
+        <item quantity="one">%1$d de %2$d emitida</item>
+        <item quantity="many">%1$d de %2$d emitidas</item>
+        <item quantity="other">%1$d de %2$d emitidas</item>
+    </plurals>
+    <plurals name="worklist_pending">
+        <item quantity="one">%1$d pendiente</item>
+        <item quantity="many">%1$d pendientes</item>
+        <item quantity="other">%1$d pendientes</item>
+    </plurals>
+    <plurals name="worklist_skipped">
+        <item quantity="one">%1$d omitida</item>
+        <item quantity="many">%1$d omitidas</item>
+        <item quantity="other">%1$d omitidas</item>
+    </plurals>
+    <string name="worklist_headline">%1$s, %2$s</string>
+    <string name="worklist_headline_with_skipped">%1$s, %2$s, %3$s</string>
+    <string name="worklist_summary_description">%1$s: %2$s</string>
+    <string name="worklist_all_done">Todo al día: no le quedan facturas pendientes en %1$s.</string>
+
+    <!-- Readiness banner (D-07) -->
+    <string name="worklist_banner_missing">Para emitir facturas falta completar: %1$s.</string>
+    <string name="worklist_banner_separator">", "</string>
+    <string name="worklist_banner_action">Completar configuración</string>
+
+    <!-- Rows -->
+    <string name="worklist_row_more_actions">Más acciones de %1$s</string>
+    <string name="worklist_detail_inputs_saved">Cantidades guardadas.</string>
+    <string name="worklist_detail_no_inputs">Sin cantidades todavía.</string>
+    <string name="worklist_detail_processing">El SRI la está procesando. Puede tardar hasta 24 horas.</string>
+    <string name="worklist_detail_total">Total %1$s</string>
+    <string name="worklist_detail_needs_fix">Hay que corregirla y volver a enviarla.</string>
+    <string name="worklist_detail_skipped">No se facturará en %1$s.</string>
+    <string name="worklist_detail_already_authorized">Ya hay una factura autorizada este mes.</string>
+    <string name="worklist_action_skip">No facturar este mes</string>
+    <string name="worklist_action_discard">Descartar borrador</string>
+    <string name="worklist_action_issue_another">Emitir otra factura</string>
+
+    <!-- Empty and edge states -->
+    <string name="worklist_empty_no_customers_title">Aún no tiene clientes</string>
+    <string name="worklist_empty_no_customers_body">Agregue a su primer cliente y cree una plantilla. Cada mes verá aquí a quién le toca facturar.</string>
+    <string name="worklist_empty_no_customers_action">Agregar cliente</string>
+    <string name="worklist_empty_no_templates_title">Aún no tiene plantillas</string>
+    <string name="worklist_empty_no_templates_body">Una plantilla guarda lo que se repite cada mes. Cree la primera para empezar.</string>
+    <string name="worklist_empty_no_templates_action">Crear plantilla</string>
+    <string name="worklist_empty_past_month">No hay facturas en %1$s. Aquí solo aparecen las plantillas que ya existían en ese mes. Una factura atrasada de una plantilla nueva se emite desde su fila en la lista del mes que se muestra al abrir la aplicación.</string>
+    <string name="worklist_load_failed">No se pudo cargar la información. Salga de esta pantalla y vuelva a entrar. Si sigue igual, cierre la aplicación y ábrala otra vez.</string>
+
+    <!-- Row action failures, shown in the failure slot -->
+    <string name="worklist_failure_open">No se pudo abrir la factura de «%1$s». Inténtelo de nuevo.</string>
+    <string name="worklist_failure_skip">No se pudo marcar «%1$s» como «no facturar». Inténtelo de nuevo.</string>
+    <string name="worklist_failure_restore">No se pudo volver a poner «%1$s» como pendiente. Inténtelo de nuevo.</string>
+    <string name="worklist_failure_discard">No se pudo descartar el borrador de «%1$s». Inténtelo de nuevo.</string>
+    <string name="worklist_failure_issue_another">No se pudo preparar otra factura de «%1$s». Inténtelo de nuevo.</string>
+
+    <!-- Dialogs -->
+    <string name="worklist_dialog_duplicate_title">¿Emitir otra factura este mes?</string>
+    <string name="worklist_dialog_duplicate_body">Ya existe una factura autorizada de «%1$s» para %2$s. Emitir otra puede cobrarle dos veces a su cliente.</string>
+    <string name="worklist_dialog_duplicate_keep">No emitir otra</string>
+    <string name="worklist_dialog_duplicate_confirm">Emitir otra factura</string>
+    <string name="worklist_dialog_restore_title">¿Volver a facturar este mes?</string>
+    <string name="worklist_dialog_restore_body">Usted marcó «%1$s» como «no facturar» en %2$s.</string>
+    <string name="worklist_dialog_restore_keep">Dejarla omitida</string>
+    <string name="worklist_dialog_restore_confirm">Volver a pendientes</string>
+    <string name="worklist_dialog_skip_title">¿No facturar este mes?</string>
+    <string name="worklist_dialog_skip_body">Se descartará el borrador de «%1$s». Podrá deshacerlo después.</string>
+    <string name="worklist_dialog_skip_keep">Conservar borrador</string>
+    <string name="worklist_dialog_skip_confirm">No facturar este mes</string>
+    <string name="worklist_dialog_discard_title">¿Descartar el borrador?</string>
+    <string name="worklist_dialog_discard_body">Se borrarán las cantidades que escribió. La plantilla no cambia.</string>
+    <string name="worklist_dialog_discard_keep">Conservar borrador</string>
+    <string name="worklist_dialog_discard_confirm">Descartar borrador</string>
+</resources>
