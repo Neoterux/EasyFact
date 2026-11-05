@@ -107,4 +107,92 @@ class HttpRucLookupTest {
         assertFalse(text, text.contains(ruc))
         assertFalse(text, text.contains("TEST TAXPAYER"))
     }
+
+    private suspend fun failureOf(server: LoopbackResponder, readTimeoutMs: Int = 8_000): LookupFailure =
+        (lookup(server, readTimeoutMs).lookup(ruc) as LookupResult.Failed).reason
+
+    @Test
+    fun aNotFoundStatusIsNotFound() = runTest {
+        val server = responder(LoopbackResponder.canned(LoopbackResponder.response("404 Not Found")))
+
+        assertEquals(LookupFailure.NOT_FOUND, failureOf(server))
+    }
+
+    @Test
+    fun serverErrorsAreNoAnswer() = runTest {
+        val internal = responder(LoopbackResponder.canned(LoopbackResponder.response("500 Internal Server Error")))
+        val unavailable = responder(LoopbackResponder.canned(LoopbackResponder.response("503 Service Unavailable")))
+
+        assertEquals(LookupFailure.NO_ANSWER, failureOf(internal))
+        assertEquals(LookupFailure.NO_ANSWER, failureOf(unavailable))
+    }
+
+    @Test
+    fun aRedirectIsAnUnexpectedBodyAndItsTargetIsNeverContacted() = runTest {
+        val target = responder(LoopbackResponder.canned(json(record(ruc))))
+        val redirecting = responder(
+            LoopbackResponder.canned(
+                LoopbackResponder.response("301 Moved Permanently", "Location: http://127.0.0.1:${target.port}/elsewhere"),
+            ),
+        )
+
+        assertEquals(LookupFailure.UNEXPECTED_BODY, failureOf(redirecting))
+        assertTrue(target.requests.isEmpty())
+    }
+
+    @Test
+    fun anotherClientErrorIsAnUnexpectedBody() = runTest {
+        val server = responder(LoopbackResponder.canned(LoopbackResponder.response("400 Bad Request")))
+
+        assertEquals(LookupFailure.UNEXPECTED_BODY, failureOf(server))
+    }
+
+    @Test
+    fun aServerThatNeverAnswersIsNoAnswer() = runTest {
+        val server = responder(LoopbackResponder.silent())
+
+        assertEquals(LookupFailure.NO_ANSWER, failureOf(server, readTimeoutMs = 200))
+    }
+
+    @Test
+    fun aClosedPortIsOffline() = runTest {
+        val closed = LoopbackResponder.canned(LoopbackResponder.response("200 OK")).also { it.close() }
+
+        assertEquals(LookupFailure.OFFLINE, failureOf(closed))
+    }
+
+    @Test
+    fun anOversizedBodyIsAnUnexpectedBody() = runTest {
+        val padding = " ".repeat(RucLookupParser.MAX_BODY_BYTES + 10)
+        val server = responder(LoopbackResponder.canned(json(record(ruc) + padding)))
+
+        assertEquals(LookupFailure.UNEXPECTED_BODY, failureOf(server))
+    }
+
+    @Test
+    fun aBodyThatIsNotJsonIsAnUnexpectedBody() = runTest {
+        val server = responder(LoopbackResponder.canned(json("<html>captive portal</html>")))
+
+        assertEquals(LookupFailure.UNEXPECTED_BODY, failureOf(server))
+    }
+
+    @Test
+    fun aTlsClientTalkingToAPlainServerIsAnUnexpectedBody() = runTest {
+        val server = responder(LoopbackResponder.plainFirst(json(record(ruc))))
+        val client = lookup(server).also { it.endpoint = "https://127.0.0.1:${server.port}/lookup?&ruc=" }
+
+        assertEquals(LookupFailure.UNEXPECTED_BODY, (client.lookup(ruc) as LookupResult.Failed).reason)
+    }
+
+    @Test
+    fun noLogLineCarriesTheRucTheBodyOrAValueFromIt() = runTest {
+        val failing = responder(LoopbackResponder.canned(LoopbackResponder.response("503 Service Unavailable")))
+        val found = responder(LoopbackResponder.canned(json(record(ruc))))
+
+        lookup(failing).lookup(ruc)
+        lookup(found).lookup(ruc)
+
+        assertEquals(listOf("INFO RucLookup ruc lookup failed: NO_ANSWER"), logged.toList())
+        assertFalse(logged.any { it.contains(ruc) || it.contains("TEST TAXPAYER") })
+    }
 }
