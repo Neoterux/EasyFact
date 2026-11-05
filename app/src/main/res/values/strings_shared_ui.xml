@@ -1,0 +1,25 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
+    <!--
+        Shared UI strings (Phase 5): the month switcher, the six worklist states and the IVA words. Spanish
+        (Ecuador), "usted" register. The copy follows 05-UI-SPEC; SetupStringsTest gates this file. The frame's
+        names (shared_tab_*, shared_settings, shared_discard_*) live in strings_shared_frame.xml.
+    -->
+
+    <!-- Month switcher -->
+    <string name="shared_month_previous">Mes anterior</string>
+    <string name="shared_month_next">Mes siguiente</string>
+
+    <!-- Worklist row states (D-04) -->
+    <string name="shared_status_needs_attention">Requiere atención</string>
+    <string name="shared_status_due">Pendiente</string>
+    <string name="shared_status_draft">Borrador</string>
+    <string name="shared_status_in_progress">En proceso</string>
+    <string name="shared_status_authorized">Autorizada</string>
+    <string name="shared_status_skipped">Omitida</string>
+
+    <!-- IVA in plain words -->
+    <string name="shared_iva_rated">%1$s%%</string>
+    <string name="shared_iva_not_subject">No objeto de IVA</string>
+    <string name="shared_iva_exempt">Exento de IVA</string>
+    <string name="shared_iva_unavailable">IVA no disponible</string>
+</resources>
