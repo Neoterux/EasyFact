@@ -879,8 +879,11 @@ one that reaches the app through a library. The dex scan has the same blind spot
 
 **What it enforces.** Each type on an explicit list (the issuer and vault entities, the issuer form fields and state,
 the certificate summary, overview, entry option and UI state, the vault state and its error variants, the unlock secrets, the setup hub
-and sequentials states, and the prefill offer) is built with a planted RUC, holder name, password, PIN and byte array in every
-field, and its `toString()` must contain none of them, nor the bytes as text or as numbers. At least 14 types must be listed.
+and sequentials states, and the prefill offer; since Phase 5 also the customer, template, invoice-draft and worklist entities, the customer,
+template and draft domain models, the taxpayer-lookup record, the document summary and every UI state or row model that holds customer or
+document data) is built with a planted RUC, holder or customer name, email address, amount, password, PIN and byte array in every field,
+and its `toString()` must contain none of them, nor the bytes as text or as numbers. At least 78 types must be listed, and the test
+names the Phase 5 types the plan promised, so removing one fails the test instead of shrinking the list.
 
 **Command.** `./gradlew :app:testDebugUnitTest --tests '*RedactionTest'`, reached by `./gradlew check`.
 
