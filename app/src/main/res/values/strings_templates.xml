@@ -110,4 +110,17 @@
     <string name="templates_preview_field">%1$s: %2$s</string>
     <string name="templates_preview_empty">Todavía no hay líneas ni datos adicionales para mostrar.</string>
     <string name="templates_preview_back">Volver a la plantilla</string>
+    <!-- Plantillas list (UI-SPEC S7) -->
+    <string name="templates_title">Plantillas</string>
+    <string name="templates_create_action">Crear plantilla</string>
+    <string name="templates_list_load_failed">No se pudo cargar la información. Salga de esta pantalla y vuelva a entrar. Si sigue igual, cierre la aplicación y ábrala otra vez.</string>
+    <string name="templates_empty_title">Aún no ha creado plantillas</string>
+    <string name="templates_empty_body">Una plantilla guarda lo que se repite cada mes: el cliente, las líneas y los precios. Toque «Crear plantilla».</string>
+    <plurals name="templates_row_itemised">
+        <item quantity="one">Varias líneas - %1$d línea</item>
+        <item quantity="many">Varias líneas - %1$d líneas</item>
+        <item quantity="other">Varias líneas - %1$d líneas</item>
+    </plurals>
+    <string name="templates_row_single_total">Un solo total</string>
+    <string name="templates_row_flag">Revisar al cliente</string>
 </resources>
