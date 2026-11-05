@@ -177,6 +177,7 @@ fun AppNavigation(viewModel: AppShellViewModel = hiltViewModel()) {
                             entry<SetupHubKey> {
                                 SetupHubRoute(
                                     onOpen = { item -> hubDestination(item)?.let { backStack.add(it) } },
+                                    onOpenBillingCutoff = { backStack.add(BillingCutoffKey) },
                                     // Only a counter in discrepancy carries a review; every other row opens its own screen.
                                     onReview = { review ->
                                         backStack.add(CounterConfirmationKey.of(review.key, CorrectionMode.DISCREPANCY, review.highestKnown))

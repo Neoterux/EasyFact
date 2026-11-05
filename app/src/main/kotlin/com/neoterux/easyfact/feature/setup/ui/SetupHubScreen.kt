@@ -77,18 +77,30 @@ import java.time.Instant
 import java.time.ZoneOffset
 
 /**
- * Wires [SetupHubViewModel] to [SetupHubScreen]; [onOpen] is told which screen a tapped row opens, and [onReview]
- * which counter to review when the tapped row asks for it.
+ * Wires [SetupHubViewModel] to [SetupHubScreen]; [onOpen] is told which screen a tapped row opens, [onReview]
+ * which counter to review when the tapped row asks for it, and [onOpenBillingCutoff] when the Preferencias row is
+ * tapped.
  */
 @Composable
-fun SetupHubRoute(onOpen: (SetupItem) -> Unit, onReview: (CounterReview) -> Unit, viewModel: SetupHubViewModel = hiltViewModel()) {
+fun SetupHubRoute(
+    onOpen: (SetupItem) -> Unit,
+    onReview: (CounterReview) -> Unit,
+    onOpenBillingCutoff: () -> Unit,
+    viewModel: SetupHubViewModel = hiltViewModel(),
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     // Each time the hub comes to the front: measure the clock and look for a key the phone invalidated.
     LifecycleStartEffect(Unit) {
         viewModel.onStart()
         onStopOrDispose {}
     }
-    SetupHubScreen(state = state, onOpen = onOpen, onReview = onReview, onTick = viewModel::onTick)
+    SetupHubScreen(
+        state = state,
+        onOpen = onOpen,
+        onReview = onReview,
+        onOpenBillingCutoff = onOpenBillingCutoff,
+        onTick = viewModel::onTick,
+    )
 }
 
 /**
@@ -106,6 +118,7 @@ fun SetupHubScreen(
     state: SetupHubUiState,
     onOpen: (SetupItem) -> Unit,
     onReview: (CounterReview) -> Unit,
+    onOpenBillingCutoff: () -> Unit,
     onTick: (SelfDeclaredItem, Boolean) -> Unit = { _, _ -> },
 ) {
     Column(
@@ -135,7 +148,30 @@ fun SetupHubScreen(
             HorizontalDivider()
         }
         SelfDeclaredSection(rows = state.selfDeclared, onTick = onTick)
+        PreferencesSection(cutoffDay = state.cutoffDay, onOpenBillingCutoff = onOpenBillingCutoff)
     }
+}
+
+/**
+ * The Preferencias section (05-UI-SPEC S10, PC-16): a heading and one row, "Mes de facturación", that names the day
+ * the list changes month and opens the cutoff screen. It is a preference, not a readiness row, so it carries no
+ * status word and is never counted in whether invoices can be issued.
+ */
+@Composable
+private fun PreferencesSection(cutoffDay: Int, onOpenBillingCutoff: () -> Unit) {
+    Text(
+        text = stringResource(R.string.setup_preferences_heading),
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier
+            .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp)
+            .semantics { heading() },
+    )
+    ListItem(
+        headlineContent = { Text(text = stringResource(R.string.setup_preferences_cutoff_title)) },
+        supportingContent = { Text(text = stringResource(R.string.setup_preferences_cutoff_detail, cutoffDay)) },
+        modifier = Modifier.clickable(role = Role.Button, onClick = onOpenBillingCutoff),
+    )
+    HorizontalDivider()
 }
 
 /**
@@ -275,7 +311,7 @@ private annotation class HubPreviews
 
 @Composable
 private fun HubPreviewHost(state: SetupHubUiState) {
-    EasyFactTheme { Surface { SetupHubScreen(state = state, onOpen = {}, onReview = {}) } }
+    EasyFactTheme { Surface { SetupHubScreen(state = state, onOpen = {}, onReview = {}, onOpenBillingCutoff = {}) } }
 }
 
 /** 1. Fresh install: nothing is done, every required row is failing and the clock was not checked. */
@@ -370,6 +406,11 @@ private fun SetupHubExpiryBannerSevenDaysPreview() = HubPreviewHost(previewState
 @Composable
 private fun SetupHubNumberingGapPreview() =
     HubPreviewHost(previewState(counter = counterState(CounterHealth.GAP, lastUsed = 8, maxIssued = 5)))
+
+/** The Preferencias row with a cutoff day other than the default. */
+@HubPreviews
+@Composable
+private fun SetupHubPreferencesCutoffPreview() = HubPreviewHost(previewState().copy(cutoffDay = 25))
 
 /** 9. Before the repository has answered which environment is active: only the title. */
 @Preview(name = "before the environment is known", showBackground = true)

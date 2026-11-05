@@ -80,7 +80,7 @@ class SetupHubScreenTest {
 
     private fun showHub(state: SetupHubUiState, onTick: (SelfDeclaredItem, Boolean) -> Unit = { _, _ -> }) {
         composeRule.setContent {
-            EasyFactTheme { SetupHubScreen(state = state, onOpen = {}, onReview = {}, onTick = onTick) }
+            EasyFactTheme { SetupHubScreen(state = state, onOpen = {}, onReview = {}, onOpenBillingCutoff = {}, onTick = onTick) }
         }
     }
 

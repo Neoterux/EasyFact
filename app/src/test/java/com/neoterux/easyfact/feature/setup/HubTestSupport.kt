@@ -25,6 +25,7 @@ import com.neoterux.easyfact.feature.setup.domain.ReadinessSnapshot
 import com.neoterux.easyfact.feature.setup.domain.ReadinessUseCase
 import com.neoterux.easyfact.feature.setup.ui.SetupHubViewModel
 import com.neoterux.easyfact.feature.vault.domain.VaultState
+import com.neoterux.easyfact.invoicing.billing.DefaultPeriod
 import com.neoterux.easyfact.invoicing.mapping.Environment
 import com.neoterux.easyfact.invoicing.setup.ClockReadiness
 import com.neoterux.easyfact.invoicing.setup.IssuerReadiness
@@ -63,12 +64,16 @@ fun readinessOver(
     clock,
 )
 
-/** A hub state holder over [snapshots], whose actions do nothing unless a test passes its own. */
+/**
+ * A hub state holder over [snapshots], whose actions do nothing unless a test passes its own. The cutoff day is the
+ * default one unless [cutoffDays] says otherwise.
+ */
 fun hubViewModelOver(
     snapshots: Flow<ReadinessSnapshot>,
+    cutoffDays: Flow<Int> = flowOf(DefaultPeriod.DEFAULT_CUTOFF_DAY),
     clockCheck: suspend () -> Unit = {},
     keyHealth: suspend () -> Unit = {},
     setTicked: suspend (SelfDeclaredItem, Boolean) -> Unit = { _, _ -> },
     io: CoroutineDispatcher = Dispatchers.Unconfined,
     logger: Logger = Logger(LogSink { _, _, _ -> }),
-): SetupHubViewModel = SetupHubViewModel(snapshots, clockCheck, keyHealth, setTicked, io, logger)
+): SetupHubViewModel = SetupHubViewModel(snapshots, cutoffDays, clockCheck, keyHealth, setTicked, io, logger)

@@ -20,6 +20,7 @@ package com.neoterux.easyfact.feature.setup.ui
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import com.neoterux.easyfact.feature.setup.domain.CounterReview
+import com.neoterux.easyfact.invoicing.billing.DefaultPeriod
 import com.neoterux.easyfact.invoicing.mapping.Environment
 import com.neoterux.easyfact.invoicing.setup.ItemState
 import com.neoterux.easyfact.invoicing.setup.SelfDeclaredItem
@@ -75,7 +76,9 @@ data class ExpiryBannerUi(val daysLeft: Long, val tier: Int)
  * The setup hub's state. [environment] is `null` until the repository has answered. [canIssue] is the readiness
  * report's verdict and nothing else; [missing] are the title string ids of the failing rows, for the summary sentence.
  * [expiry] is the banner to show above the rows, or `null` when the certificate is more than 60 days from its last
- * day, is expired (its row then fails instead) or is absent.
+ * day, is expired (its row then fails instead) or is absent. [cutoffDay] is the billing cutoff in effect, shown on the
+ * Preferencias row (D-02); it is a preference, never a readiness fact, so it feeds no verdict, no missing list and no
+ * row.
  */
 data class SetupHubUiState(
     val environment: Environment? = null,
@@ -84,4 +87,5 @@ data class SetupHubUiState(
     val rows: List<SetupRowUi> = emptyList(),
     val selfDeclared: List<SelfDeclaredRowUi> = emptyList(),
     val expiry: ExpiryBannerUi? = null,
+    val cutoffDay: Int = DefaultPeriod.DEFAULT_CUTOFF_DAY,
 )

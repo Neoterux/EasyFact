@@ -21,11 +21,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.neoterux.easyfact.core.di.IoDispatcher
 import com.neoterux.easyfact.core.log.Logger
+import com.neoterux.easyfact.data.repository.BillingCutoffRepository
 import com.neoterux.easyfact.data.repository.SetupAckRepository
 import com.neoterux.easyfact.feature.setup.domain.ClockCheck
 import com.neoterux.easyfact.feature.setup.domain.ReadinessSnapshot
 import com.neoterux.easyfact.feature.setup.domain.ReadinessUseCase
 import com.neoterux.easyfact.feature.vault.domain.CertificateVault
+import com.neoterux.easyfact.invoicing.billing.DefaultPeriod
 import com.neoterux.easyfact.invoicing.setup.SelfDeclaredItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -35,6 +37,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -44,12 +47,14 @@ import kotlinx.coroutines.launch
  * State holder of the setup hub, which is the readiness check (D-01). It renders the readiness report and nothing
  * else decides a row's state.
  *
- * The primary constructor takes the snapshot flow and the three actions as functions so a test can drive them;
- * Hilt uses the secondary one.
+ * The primary constructor takes the snapshot flow, the cutoff-day flow and the three actions as functions so a test
+ * can drive them; Hilt uses the secondary one. The cutoff day is shown on the Preferencias row and nothing else
+ * reads it: it never reaches the readiness verdict (D-02).
  */
 @HiltViewModel
 class SetupHubViewModel internal constructor(
     snapshots: Flow<ReadinessSnapshot>,
+    cutoffDays: Flow<Int>,
     private val clockCheck: suspend () -> Unit,
     private val keyHealth: suspend () -> Unit,
     private val setTicked: suspend (SelfDeclaredItem, Boolean) -> Unit,
@@ -63,10 +68,12 @@ class SetupHubViewModel internal constructor(
         clockCheck: ClockCheck,
         vault: CertificateVault,
         setupAck: SetupAckRepository,
+        cutoff: BillingCutoffRepository,
         @IoDispatcher io: CoroutineDispatcher,
         logger: Logger,
     ) : this(
         snapshots = readiness.snapshot,
+        cutoffDays = cutoff.observeCutoffDay(),
         clockCheck = { clockCheck.check() },
         keyHealth = { vault.refreshKeyHealth() },
         setTicked = setupAck::setTicked,
@@ -77,9 +84,16 @@ class SetupHubViewModel internal constructor(
     /** How many clock probes are running; the clock row says so while any is. */
     private val clockChecking = MutableStateFlow(0)
 
-    val uiState: StateFlow<SetupHubUiState> = combine(snapshots, clockChecking) { snapshot, checking ->
-        HubRows.build(snapshot, clockChecking = checking > 0)
+    val uiState: StateFlow<SetupHubUiState> = combine(snapshots, clockChecking, cutoffDays.safely()) { snapshot, checking, cutoffDay ->
+        HubRows.build(snapshot, clockChecking = checking > 0).copy(cutoffDay = cutoffDay)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SetupHubUiState())
+
+    /** A cutoff day that cannot be read shows the default on its row; it must never blank the readiness report. */
+    private fun Flow<Int>.safely(): Flow<Int> = catch { cause ->
+        if (cause is CancellationException) throw cause
+        logger.error(TAG, CUTOFF_FAILED, cause)
+        emit(DefaultPeriod.DEFAULT_CUTOFF_DAY)
+    }
 
     /**
      * The hub came to the front (D-05, SETUP-16): measure the clock against the SRI's and look for a key the phone
@@ -125,6 +139,7 @@ class SetupHubViewModel internal constructor(
         const val TAG = "SetupHub"
         const val KEY_SWEEP_FAILED = "hub key health check failed"
         const val CLOCK_CHECK_FAILED = "hub clock check failed"
+        const val CUTOFF_FAILED = "hub cutoff day unavailable"
         const val TICK_FAILED = "hub self-declared tick was not stored"
     }
 }

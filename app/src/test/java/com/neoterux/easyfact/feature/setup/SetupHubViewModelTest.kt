@@ -27,6 +27,7 @@ import com.neoterux.easyfact.data.local.AppDatabase
 import com.neoterux.easyfact.data.remote.ProbeFailure
 import com.neoterux.easyfact.data.remote.ServerTimeResult
 import com.neoterux.easyfact.data.remote.ServerTimeSource
+import com.neoterux.easyfact.data.repository.BillingCutoffRepository
 import com.neoterux.easyfact.data.repository.SetupAckRepository
 import com.neoterux.easyfact.feature.issuer.awaitState
 import com.neoterux.easyfact.feature.sequentials.domain.ActiveCounterState
@@ -40,6 +41,7 @@ import com.neoterux.easyfact.feature.setup.ui.SetupItem
 import com.neoterux.easyfact.feature.vault.domain.CertificateSummary
 import com.neoterux.easyfact.feature.vault.domain.ProtectionMode
 import com.neoterux.easyfact.feature.vault.domain.VaultState
+import com.neoterux.easyfact.invoicing.billing.DefaultPeriod
 import com.neoterux.easyfact.invoicing.mapping.Environment
 import com.neoterux.easyfact.invoicing.setup.CounterHealth
 import com.neoterux.easyfact.invoicing.setup.CounterKey
@@ -323,6 +325,54 @@ class SetupHubViewModelTest {
         assertTrue("the intro must say the marks are the user's own: $intro", intro.contains("suyas"))
         assertTrue("the intro must say the app does not verify them: $intro", intro.contains("no las comprueba"))
         assertTrue("the intro must say they do not change issuing: $intro", intro.contains("no cambian si puede emitir"))
+    }
+
+    // --- The Preferencias row's cutoff day (D-02, PC-16) --------------------------------------------------------
+
+    private fun cutoffRepository(): BillingCutoffRepository {
+        val db = Room.inMemoryDatabaseBuilder<AppDatabase>().setDriver(BundledSQLiteDriver()).build().also { database = it }
+        return BillingCutoffRepository(db, clock)
+    }
+
+    @Test
+    fun theCutoffDayIsTenByDefaultAndTheSavedDayAfterItIsSaved() = runTest {
+        val cutoff = cutoffRepository()
+        val vm = hubViewModelOver(inOrder().snapshot, cutoffDays = cutoff.observeCutoffDay()).also { created += it }
+
+        val before = vm.uiState.awaitState { it.environment != null }
+        cutoff.setCutoffDay(15)
+        val after = vm.uiState.awaitState { it.cutoffDay == 15 }
+
+        assertEquals(DefaultPeriod.DEFAULT_CUTOFF_DAY, before.cutoffDay)
+        assertEquals(15, after.cutoffDay)
+    }
+
+    @Test
+    fun theCutoffDayNeverChangesTheReadinessVerdictOrTheRows() = runTest {
+        val cutoff = cutoffRepository()
+        val vm = hubViewModelOver(inOrder().snapshot, cutoffDays = cutoff.observeCutoffDay()).also { created += it }
+        val before = vm.uiState.awaitState { it.environment != null }
+
+        cutoff.setCutoffDay(28)
+        val after = vm.uiState.awaitState { it.cutoffDay == 28 }
+
+        assertTrue(before.canIssue)
+        assertEquals(before.canIssue, after.canIssue)
+        assertEquals(before.missing, after.missing)
+        assertEquals(before.rows, after.rows)
+        assertEquals(before.selfDeclared, after.selfDeclared)
+        assertEquals(before.expiry, after.expiry)
+    }
+
+    @Test
+    fun aFailingCutoffReadShowsTheDefaultAndKeepsTheReadinessReport() = runTest {
+        val vm = hubViewModelOver(inOrder().snapshot, cutoffDays = kotlinx.coroutines.flow.flow { error("storage unavailable") })
+            .also { created += it }
+
+        val state = vm.uiState.awaitState { it.environment != null }
+
+        assertEquals(DefaultPeriod.DEFAULT_CUTOFF_DAY, state.cutoffDay)
+        assertTrue(state.canIssue)
     }
 
     // --- The in-app expiry banner (SETUP-09, D-16) ------------------------------------------------------------
