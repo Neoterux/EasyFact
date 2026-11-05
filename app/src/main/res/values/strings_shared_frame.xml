@@ -12,4 +12,10 @@
 
     <!-- Top bar action on every tab (opens the Setup hub) -->
     <string name="shared_settings">Configuración</string>
+
+    <!-- Leave-unsaved dialog (DiscardChangesDialog) -->
+    <string name="shared_discard_title">¿Salir sin guardar?</string>
+    <string name="shared_discard_body">Perderá lo que escribió y no guardó.</string>
+    <string name="shared_discard_keep">Seguir editando</string>
+    <string name="shared_discard_leave">Salir sin guardar</string>
 </resources>

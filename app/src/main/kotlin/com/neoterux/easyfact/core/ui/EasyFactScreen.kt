@@ -22,7 +22,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -53,10 +56,22 @@ import com.neoterux.easyfact.R
  *
  * The bar keeps the stock height. A title long enough to wrap at the largest font scale may clip; every title in
  * this phase is one short noun (unverified until previewed on a device).
+ *
+ * [scrollable] picks the screen's one scroll container (PC-12, LD-7). `true`, the default, is the behaviour every
+ * Phase 4 screen was built on: [content] sits in a column that scrolls vertically. `false` gives the same column
+ * with the same 16 dp margins and 12 dp spacing but without the scroll modifier, for a screen that supplies its
+ * own `LazyColumn`. A `LazyColumn` inside the scrolling variant is a nested scroll in the same direction, which
+ * Compose rejects at measure time with an unbounded-height crash; a screen never has two scroll containers.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EasyFactScreen(title: String, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun EasyFactScreen(
+    title: String,
+    onBack: () -> Unit,
+    scrollable: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val scrollState = rememberScrollState()
     Scaffold(
         topBar = {
             TopAppBar(
@@ -76,7 +91,7 @@ fun EasyFactScreen(title: String, onBack: () -> Unit, content: @Composable Colum
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
+                .then(if (scrollable) Modifier.verticalScroll(scrollState) else Modifier)
                 .padding(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content,
@@ -108,6 +123,23 @@ private fun EasyFactScreenLongTitlePreview() {
         Surface {
             EasyFactScreen(title = "Datos del emisor y de su establecimiento", onBack = {}) {
                 Text("Contenido de prueba de la pantalla.")
+            }
+        }
+    }
+}
+
+@EasyFactPreviews
+@Composable
+private fun EasyFactScreenNotScrollablePreview() {
+    EasyFactTheme {
+        Surface(modifier = Modifier.height(480.dp)) {
+            EasyFactScreen(title = "Clientes", onBack = {}, scrollable = false) {
+                // The screen's own LazyColumn is the one scroll container; it fills the bare column.
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(listOf("Primera fila de prueba", "Segunda fila de prueba", "Tercera fila de prueba")) {
+                        Text(it)
+                    }
+                }
             }
         }
     }
