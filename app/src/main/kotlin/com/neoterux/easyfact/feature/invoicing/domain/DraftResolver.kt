@@ -23,12 +23,14 @@ import com.neoterux.easyfact.feature.templates.domain.CreditTermSetting
 import com.neoterux.easyfact.feature.templates.domain.LineDefinition
 import com.neoterux.easyfact.feature.templates.domain.Template
 import com.neoterux.easyfact.feature.templates.domain.TemplateStrategy
+import com.neoterux.easyfact.invoicing.mapping.AdditionalInfoBudget
 import com.neoterux.easyfact.invoicing.mapping.PaymentMethod
 import com.neoterux.easyfact.invoicing.placeholder.BillingPeriod
 import com.neoterux.easyfact.invoicing.placeholder.PlaceholderContext
 import com.neoterux.easyfact.invoicing.placeholder.PlaceholderResolver
 import com.neoterux.easyfact.invoicing.result.EngineWarning
 import com.neoterux.easyfact.invoicing.result.Outcome
+import com.neoterux.easyfact.invoicing.totals.ConsumidorFinalGuard
 import com.neoterux.easyfact.invoicing.totals.InvoiceCalculator
 import com.neoterux.easyfact.invoicing.totals.InvoiceTotals
 import com.neoterux.easyfact.invoicing.totals.LineInput
@@ -179,19 +181,36 @@ object DraftResolver {
 
         val totals: InvoiceTotals?
         val refusal: TotalsError?
+        val warnings: List<EngineWarning>
         when (val outcome = InvoiceCalculator.calculate(inputs)) {
             is Outcome.Ok -> {
                 totals = outcome.value.value
                 refusal = null
+                warnings = outcome.value.warnings
             }
             is Outcome.Err -> {
                 totals = null
                 refusal = outcome.error
+                warnings = emptyList()
             }
         }
 
         val lines = resolved.mapIndexed { index, line -> line.copy(subtotal = totals?.lines?.getOrNull(index)?.base) }
-        val notices = buildList { if (refusal != null) add(ReviewNotice.CalculationRefused(refusal)) }
+        val missingInputs = lines.count { it.input == null }
+        val notices = noticesOf(
+            Facts(
+                snapshot = snapshot,
+                template = template,
+                customer = customer,
+                context = context,
+                lumpSum = lumpSum,
+                lines = lines,
+                totals = totals,
+                refusal = refusal,
+                warnings = warnings,
+                missingInputs = missingInputs,
+            ),
+        )
 
         return ReviewModel(
             buyerName = customer.legalName,
@@ -203,9 +222,77 @@ object DraftResolver {
             creditTerm = template.creditTerm,
             lines = lines,
             totals = totals,
-            missingInputs = lines.count { it.input == null },
+            missingInputs = missingInputs,
             notices = notices,
         )
+    }
+
+    /** What [noticesOf] reads, gathered once so the rules below stay short. */
+    private class Facts(
+        val snapshot: DraftSnapshot,
+        val template: Template,
+        val customer: Customer,
+        val context: PlaceholderContext,
+        val lumpSum: Boolean,
+        val lines: List<ReviewLine>,
+        val totals: InvoiceTotals?,
+        val refusal: TotalsError?,
+        val warnings: List<EngineWarning>,
+        val missingInputs: Int,
+    )
+
+    /** Blocking notices first, then attention, then neutral (UI-SPEC S2 item 3). */
+    private fun noticesOf(facts: Facts): List<ReviewNotice> =
+        blockingNotices(facts) + attentionNotices(facts) + neutralNotices(facts)
+
+    private fun blockingNotices(facts: Facts): List<ReviewNotice> = buildList {
+        val totals = facts.totals
+        val consumidorFinal = facts.customer.idType == CustomerIdType.CONSUMIDOR_FINAL
+        // The only place the cap is judged: the guard, on the amount the mapper writes as the invoice total.
+        if (consumidorFinal && totals != null && ConsumidorFinalGuard.check(totals.grandTotal) is Outcome.Err) {
+            add(ReviewNotice.CapExceeded)
+        }
+        // A template saved with room can overflow later, when the customer gains an address or a phone (D-25).
+        val remaining = AdditionalInfoBudget.remaining(
+            hasAddress = facts.customer.address != null,
+            hasPhone = facts.customer.phone != null,
+            templateFieldCount = facts.template.extraFields.size,
+        )
+        if (remaining < 0) add(ReviewNotice.AdditionalInfoOverflow(-remaining))
+        // The email stays required for every buyer, a consumidor final included (D-20).
+        if (facts.customer.billingEmail.isBlank()) add(ReviewNotice.MissingBuyerEmail)
+        facts.refusal?.let { add(ReviewNotice.CalculationRefused(it)) }
+    }
+
+    private fun attentionNotices(facts: Facts): List<ReviewNotice> = buildList {
+        if (facts.customer.idType == CustomerIdType.CONSUMIDOR_FINAL) add(ReviewNotice.ConsumidorFinal)
+
+        val fieldTokens = facts.template.extraFields.flatMap {
+            tokenNames(PlaceholderResolver.preview(it.valuePattern, facts.context).warnings)
+        }
+        val tokens = (facts.lines.flatMap { it.unknownTokens } + fieldTokens).distinct()
+        if (tokens.isNotEmpty()) add(ReviewNotice.UnknownTokens(tokens))
+
+        // Only a typed zero warns: the calculator was given zero for an empty field, and an empty field is missing.
+        val zeroLines = facts.warnings.mapNotNull { warning ->
+            when (warning) {
+                is EngineWarning.ZeroQuantity -> warning.lineIndex
+                is EngineWarning.ZeroLineTotal -> warning.lineIndex
+                else -> null
+            }
+        }.distinct().count { index -> facts.lines.getOrNull(index)?.input != null }
+        // A lump-sum total of zero is reported as the zero total, not as a quantity.
+        if (zeroLines > 0 && !facts.lumpSum) add(ReviewNotice.ZeroQuantities(zeroLines))
+        if (facts.missingInputs == 0 && EngineWarning.ZeroInvoiceTotal in facts.warnings) add(ReviewNotice.ZeroTotal)
+    }
+
+    private fun neutralNotices(facts: Facts): List<ReviewNotice> {
+        val source = facts.snapshot.prefill ?: return emptyList()
+        return if (facts.lines.any { it.carried }) {
+            listOf(ReviewNotice.CarriedOver(source.month, facts.lumpSum))
+        } else {
+            emptyList()
+        }
     }
 
     private fun resolveLine(
