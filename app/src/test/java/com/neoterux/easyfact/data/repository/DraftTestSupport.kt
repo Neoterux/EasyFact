@@ -38,10 +38,14 @@ internal class DraftRig {
 
     fun close() = templates.close()
 
-    /** Saves an itemised template of a new customer with two lines; returns the ids. */
+    /**
+     * Saves an itemised template of a new customer with two lines; returns the ids. A template is only saved for
+     * an active customer, so [customerArchivedFrom] archives the customer afterwards.
+     */
     suspend fun template(customerArchivedFrom: String? = null): TemplateIds {
-        val customer = templates.customer(archivedFrom = customerArchivedFrom)
+        val customer = templates.customer()
         val id = (templates.repository.save(templateInput(customer)) as Outcome.Ok).value
+        if (customerArchivedFrom != null) db.customerDao().setArchivedFrom(customer, customerArchivedFrom, 1)
         return TemplateIds(id, customer, templates.repository.get(id)!!.lines.map { it.id!! })
     }
 

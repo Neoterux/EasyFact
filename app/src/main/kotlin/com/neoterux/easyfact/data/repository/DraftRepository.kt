@@ -57,8 +57,14 @@ class DraftRepository @Inject constructor(
 ) {
 
     /**
-     * Opens the draft for [templateId] and [month], creating it when there is none, inside one write
-     * transaction. A second call resumes the same draft ([confirmedSecond] is used by the guard added next).
+     * Opens the draft for [templateId] and [month], creating it when there is none.
+     *
+     * In order, inside one write transaction: the template must exist ([OpenDraftError.TemplateNotFound]); its
+     * customer must not be archived from [month] on ([OpenDraftError.CustomerArchived]); a document of the same
+     * template and month that is neither a draft nor authorized, or has an unknown status, refuses with
+     * [OpenDraftError.UnfinishedDocument] whatever [confirmedSecond] says (D-13); a live draft is resumed; an
+     * authorized document refuses with [OpenDraftError.AuthorizedExists] unless [confirmedSecond] is `true`.
+     * Otherwise a new draft is created, prefilled from the last committed document of the template (D-14).
      */
     suspend fun openOrCreate(
         templateId: Long,
@@ -66,16 +72,30 @@ class DraftRepository @Inject constructor(
         confirmedSecond: Boolean,
     ): Outcome<DraftId, OpenDraftError> {
         val templates = db.templateDao()
+        val customers = db.customerDao()
         val invoices = db.invoiceDao()
         val key = month.toString()
         val now = clock.millis()
         return db.withWriteTransaction<Outcome<DraftId, OpenDraftError>> {
             val template = templates.get(templateId)
                 ?: return@withWriteTransaction Outcome.Err(OpenDraftError.TemplateNotFound)
+            val customer = customers.get(template.customerId)
+            val archivedFrom = customer?.archivedFromPeriod?.let(::parseMonthOrNull)
+            if (archivedFrom != null && month >= archivedFrom) {
+                return@withWriteTransaction Outcome.Err(OpenDraftError.CustomerArchived)
+            }
             val existing = invoices.forTemplateAndMonth(templateId, key)
+            existing.firstOrNull { it.status != InvoiceStatus.DRAFT_NAME && it.status != InvoiceStatus.AUTHORIZED_NAME }
+                ?.let { return@withWriteTransaction Outcome.Err(OpenDraftError.UnfinishedDocument(it.id)) }
             existing.firstOrNull { it.status == InvoiceStatus.DRAFT_NAME }
                 ?.let { return@withWriteTransaction Outcome.Ok(DraftId(it.id)) }
+            existing.firstOrNull { it.status == InvoiceStatus.AUTHORIZED_NAME }
+                ?.takeUnless { confirmedSecond }
+                ?.let { return@withWriteTransaction Outcome.Err(OpenDraftError.AuthorizedExists(it.id)) }
 
+            val source = invoices.lastCommittedForTemplate(templateId)
+            val sourceInputs = source?.let { invoices.inputs(it.id) }.orEmpty()
+            val lineIds = templates.lines(templateId).mapTo(HashSet()) { it.id }
             val draftKey = InvoiceEntity.draftKeyOf(templateId, key)
             val newId = invoices.insertDraftOrIgnore(
                 InvoiceEntity(
@@ -84,15 +104,25 @@ class DraftRepository @Inject constructor(
                     yearMonth = key,
                     status = InvoiceStatus.DRAFT_NAME,
                     draftKey = draftKey,
+                    lumpSumAmount = source?.lumpSumAmount?.let(DraftNumbers::fromStored)?.let(DraftNumbers::toStored),
+                    prefillSourceId = source?.id,
                     createdAt = now,
                     updatedAt = now,
                 ),
             )
             if (newId == TAKEN) {
+                // Unreachable inside this transaction, kept so a taken key resumes instead of failing.
                 val resumed = invoices.draftByKey(draftKey)
                     ?: return@withWriteTransaction Outcome.Err(OpenDraftError.TemplateNotFound)
                 return@withWriteTransaction Outcome.Ok(DraftId(resumed.id))
             }
+            // A line that no longer exists in the template has no counterpart and is dropped (D-10, D-14).
+            val carried = sourceInputs.filter { it.templateLineId in lineIds }.mapNotNull { input ->
+                DraftNumbers.fromStored(input.quantity)?.let {
+                    InvoiceLineInputEntity(newId, input.templateLineId, DraftNumbers.toStored(it))
+                }
+            }
+            if (carried.isNotEmpty()) invoices.putInputs(carried)
             Outcome.Ok(DraftId(newId))
         }
     }
