@@ -145,9 +145,17 @@ fun ReviewRoute(
  */
 @Composable
 fun ReviewScreen(state: ReviewUiState, actions: ReviewActions) {
+    val model = state.model
     EasyFactScreen(title = stringResource(R.string.review_title), onBack = actions.onBack, scrollable = true) {
-        val model = state.model
         if (!state.loading && model != null) ReviewBody(state, model, actions)
+    }
+    if (state.showZeroDialog && model != null) {
+        ZeroValuesDialog(
+            zeroLines = model.notices.filterIsInstance<ReviewNotice.ZeroQuantities>().firstOrNull()?.count ?: 0,
+            zeroTotal = model.notices.any { it is ReviewNotice.ZeroTotal },
+            onReview = actions.onDismissZero,
+            onIssueAnyway = actions.onConfirmZero,
+        )
     }
     if (state.showDiscardDialog) {
         DiscardDraftDialog(onKeep = actions.onDiscardDismissed, onDiscard = actions.onDiscardConfirmed)
@@ -223,10 +231,16 @@ private fun SummaryCard(state: ReviewUiState, model: ReviewModel) {
     }
 }
 
-/** The autosave line, or the Blocking notice that replaces it when a save failed (UI-SPEC S2 item 2). */
+/**
+ * The autosave line, or the Blocking notice that replaces it (UI-SPEC S2 item 2): a failed autosave, or, ahead of it,
+ * the failed discard the user just asked for. Both clear on their own: the first at the next successful save, the
+ * second when **Descartar borrador** is pressed again.
+ */
 @Composable
 private fun AutosaveSlot(state: ReviewUiState) {
-    if (state.autosaveFailed) {
+    if (state.discardFailed) {
+        Notice(tone = NoticeTone.BLOCKING, text = stringResource(R.string.review_discard_failed))
+    } else if (state.autosaveFailed) {
         Notice(tone = NoticeTone.BLOCKING, text = stringResource(R.string.review_autosave_failed))
     } else {
         Text(
@@ -452,6 +466,8 @@ private fun previewState(
     autosaveFailed: Boolean = false,
     discardFailed: Boolean = false,
     commitError: CommitError? = null,
+    showZeroDialog: Boolean = false,
+    showDiscardDialog: Boolean = false,
 ): ReviewUiState {
     val model = DraftResolver.resolve(snapshot, template, customer)
     return ReviewUiState(
@@ -466,10 +482,22 @@ private fun previewState(
         discardFailed = discardFailed,
         emitir = emitir,
         commitError = commitError,
+        showZeroDialog = showZeroDialog,
+        showDiscardDialog = showDiscardDialog,
     )
 }
 
 private val previewFilled = previewSnapshot(quantities = mapOf(1L to "3", 2L to "2"))
+
+private val previewLumpSumTemplate = previewTemplate(
+    strategy = TemplateStrategy.LUMP_SUM,
+    lines = listOf(previewLine(1, "{YY}{MM}", "Servicios profesionales {Month_name} {YYYY}", null, "4")),
+)
+
+/** One line at 20.00 without IVA: two units stay under the consumidor final cap. */
+private val previewSmallTemplate = previewTemplate(
+    lines = listOf(previewLine(1, "{YY}{MM}", "Servicio de prueba {Month_name} {YYYY}", "20.00", "0")),
+)
 
 @Composable
 private fun PreviewHost(state: ReviewUiState) {
@@ -482,16 +510,158 @@ private fun PreviewHost(state: ReviewUiState) {
 
 @EasyFactPreviews
 @Composable
+private fun ReviewItemisedEmptyPreview() = PreviewHost(
+    previewState(emitir = EmitirState.Disabled(EmitirBlock.MissingInputs(count = 2))),
+)
+
+@EasyFactPreviews
+@Composable
 private fun ReviewFilledPreview() = PreviewHost(previewState(snapshot = previewFilled))
 
 @EasyFactPreviews
 @Composable
+private fun ReviewCarriedOverPreview() = PreviewHost(
+    previewState(
+        snapshot = previewSnapshot(
+            quantities = mapOf(1L to "3", 2L to "2"),
+            prefill = PrefillSource(
+                invoiceId = 77,
+                month = YearMonth.of(2026, 9),
+                quantities = mapOf(1L to BigDecimal("3"), 2L to BigDecimal("2")),
+                lumpSum = null,
+            ),
+        ),
+    ),
+)
+
+@EasyFactPreviews
+@Composable
+private fun ReviewZeroQuantityPreview() = PreviewHost(
+    previewState(snapshot = previewSnapshot(quantities = mapOf(1L to "0", 2L to "2")), emitir = EmitirState.Enabled),
+)
+
+@EasyFactPreviews
+@Composable
+private fun ReviewConsumidorFinalUnderCapPreview() = PreviewHost(
+    previewState(
+        template = previewSmallTemplate,
+        customer = previewCustomer(consumidorFinal = true),
+        snapshot = previewSnapshot(quantities = mapOf(1L to "2")),
+    ),
+)
+
+@EasyFactPreviews
+@Composable
+private fun ReviewConsumidorFinalOverCapPreview() = PreviewHost(
+    previewState(
+        customer = previewCustomer(consumidorFinal = true),
+        snapshot = previewFilled,
+        emitir = EmitirState.Disabled(EmitirBlock.Blocking),
+    ),
+)
+
+@EasyFactPreviews
+@Composable
+private fun ReviewLumpSumEmptyPreview() = PreviewHost(
+    previewState(
+        template = previewLumpSumTemplate,
+        emitir = EmitirState.Disabled(EmitirBlock.MissingInputs(count = 1)),
+    ),
+)
+
+@EasyFactPreviews
+@Composable
 private fun ReviewLumpSumFilledPreview() = PreviewHost(
+    previewState(template = previewLumpSumTemplate, snapshot = previewSnapshot(lumpSum = "120.50")),
+)
+
+@EasyFactPreviews
+@Composable
+private fun ReviewLumpSumCarriedPreview() = PreviewHost(
     previewState(
         template = previewTemplate(
             strategy = TemplateStrategy.LUMP_SUM,
-            lines = listOf(previewLine(1, "{YY}{MM}", "Servicios profesionales {Month_name} {YYYY}", null, "4")),
+            lines = previewLumpSumTemplate.lines,
+            creditTerm = CreditTermSetting(days = 30),
         ),
-        snapshot = previewSnapshot(lumpSum = "120.50"),
+        snapshot = previewSnapshot(
+            lumpSum = "120.50",
+            prefill = PrefillSource(
+                invoiceId = 77,
+                month = YearMonth.of(2026, 9),
+                quantities = emptyMap(),
+                lumpSum = BigDecimal("120.50"),
+            ),
+        ),
     ),
 )
+
+@EasyFactPreviews
+@Composable
+private fun ReviewUnknownTokenPreview() = PreviewHost(
+    previewState(
+        template = previewTemplate(
+            lines = listOf(previewLine(1, "{PREFIX}-{YY}{MM}-{SUFFIX}", "Servicios {Month_name} {YYYY}", "40.00", "0")),
+        ),
+        snapshot = previewSnapshot(quantities = mapOf(1L to "1")),
+    ),
+)
+
+@EasyFactPreviews
+@Composable
+private fun ReviewAutosaveFailurePreview() = PreviewHost(
+    previewState(snapshot = previewFilled, autosaveFailed = true),
+)
+
+@EasyFactPreviews
+@Composable
+private fun ReviewDiscardFailurePreview() = PreviewHost(
+    previewState(snapshot = previewFilled, discardFailed = true),
+)
+
+@EasyFactPreviews
+@Composable
+private fun ReviewEmitirPendingPreview() = PreviewHost(
+    previewState(snapshot = previewFilled, emitir = EmitirState.Unavailable),
+)
+
+@EasyFactPreviews
+@Composable
+private fun ReviewCommitErrorPreview() = PreviewHost(
+    previewState(snapshot = previewFilled, emitir = EmitirState.Enabled, commitError = CommitError.NotReady),
+)
+
+/** Eight lines: the totals card and **Emitir factura** must stay reachable in the one scroll column at 2x font. */
+@EasyFactPreviews
+@Composable
+private fun ReviewManyLinesPreview() {
+    val lines = (1L..8L).map { id ->
+        previewLine(id, "{YY}{MM}-$id", "Servicio de prueba número $id {Month_name} {YYYY}", "12.50", if (id % 2L == 0L) "4" else "0")
+    }
+    PreviewHost(
+        previewState(
+            template = previewTemplate(lines = lines),
+            snapshot = previewSnapshot(quantities = lines.associate { it.id!! to "2" }),
+        ),
+    )
+}
+
+@EasyFactPreviews
+@Composable
+private fun ReviewZeroDialogOpenPreview() = PreviewHost(
+    previewState(
+        snapshot = previewSnapshot(quantities = mapOf(1L to "0", 2L to "2")),
+        emitir = EmitirState.Enabled,
+        showZeroDialog = true,
+    ),
+)
+
+@EasyFactPreviews
+@Composable
+private fun ReviewDiscardDialogOpenPreview() = PreviewHost(
+    previewState(snapshot = previewFilled, showDiscardDialog = true),
+)
+
+@EasyFactPreviews
+@Composable
+private fun ReviewLoadingPreview() = PreviewHost(ReviewUiState(issueDate = PREVIEW_DATE))

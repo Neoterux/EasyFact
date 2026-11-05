@@ -32,6 +32,7 @@
 
     <!-- Autosave slot -->
     <string name="review_autosave">Los cambios se guardan solos.</string>
+    <string name="review_discard_failed">No se pudo descartar el borrador. Inténtelo de nuevo.</string>
     <string name="review_autosave_failed">No se pudo guardar el borrador. Lo que escriba ahora puede perderse. Siga escribiendo: la aplicación vuelve a intentarlo con cada cambio.</string>
 
     <!-- Notices, blocking first -->
@@ -93,6 +94,17 @@
     </plurals>
     <string name="review_emitir_blocked">Corrija primero el aviso de arriba que impide emitir.</string>
     <string name="review_discard_action">Descartar borrador</string>
+
+    <!-- Zero-values dialog (reachable once a commit is bound) -->
+    <string name="review_zero_title">¿Emitir con valores en cero?</string>
+    <plurals name="review_zero_lines_body">
+        <item quantity="one">La factura tiene %1$d línea con cantidad cero.</item>
+        <item quantity="many">La factura tiene %1$d líneas con cantidad cero.</item>
+        <item quantity="other">La factura tiene %1$d líneas con cantidad cero.</item>
+    </plurals>
+    <string name="review_zero_total_body">El total de la factura es %1$s.</string>
+    <string name="review_zero_review">Revisar cantidades</string>
+    <string name="review_zero_confirm">Emitir de todos modos</string>
 
     <!-- Why a commit did not happen (the exhaustive CommitError mapping) -->
     <string name="review_commit_error_not_ready">Para emitir falta completar la configuración. Ábrala con el botón de configuración.</string>
