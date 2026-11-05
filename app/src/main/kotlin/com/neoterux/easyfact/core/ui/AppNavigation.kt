@@ -39,6 +39,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.neoterux.easyfact.data.repository.EnvironmentRepository
+import com.neoterux.easyfact.feature.billingcutoff.ui.BillingCutoffRoute
 import com.neoterux.easyfact.feature.certificate.ui.CertificateRoute
 import com.neoterux.easyfact.feature.issuer.ui.IssuerFormRoute
 import com.neoterux.easyfact.feature.sequentials.domain.CorrectionMode
@@ -78,6 +79,10 @@ data object SequentialsKey : NavKey
 /** The environment screen, opened from the Setup hub's environment row (D-25). */
 @Serializable
 data object EnvironmentKey : NavKey
+
+/** The billing cutoff screen (S9), opened from the Setup hub's Preferencias row (D-02). */
+@Serializable
+data object BillingCutoffKey : NavKey
 
 /**
  * The destination a tapped hub row opens, or `null` for a row that opens nothing (the phone's clock only informs).
@@ -187,6 +192,12 @@ fun AppNavigation(viewModel: AppShellViewModel = hiltViewModel()) {
                                 )
                             }
                             entry<EnvironmentKey> { EnvironmentRoute(onBack = { backStack.removeLastOrNull() }) }
+                            entry<BillingCutoffKey> {
+                                BillingCutoffRoute(
+                                    onDone = { backStack.removeLastOrNull() },
+                                    onBack = { backStack.removeLastOrNull() },
+                                )
+                            }
                             entry<CounterConfirmationKey> { target ->
                                 CounterConfirmationRoute(target = target, onBack = { backStack.removeLastOrNull() })
                             }

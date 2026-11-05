@@ -1,0 +1,16 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
+    <!--
+        Mes de facturación, the cutoff-day setting (05-UI-SPEC S9, D-02). Spanish (Ecuador), "usted" register.
+        SetupStringsTest gates this file: Spanish locale declaration, no blank string, no duplicate name.
+    -->
+
+    <string name="billing_cutoff_title">Mes de facturación</string>
+    <string name="billing_cutoff_explanation">Hasta el día %1$d de cada mes, la lista de facturas muestra el mes anterior. Desde el día siguiente, muestra el mes actual.</string>
+    <string name="billing_cutoff_field_label">Día de cambio</string>
+    <string name="billing_cutoff_field_help">Un día del 1 al 28.</string>
+    <string name="billing_cutoff_error_range">Escriba un día entre 1 y 28.</string>
+    <string name="billing_cutoff_example">Hoy es %1$s: la lista mostrará %2$s.</string>
+    <string name="billing_cutoff_save_failed">No se pudo guardar el día de cambio. Intente de nuevo.</string>
+    <string name="billing_cutoff_save">Guardar día de cambio</string>
+    <string name="billing_cutoff_saving">Guardando...</string>
+</resources>
