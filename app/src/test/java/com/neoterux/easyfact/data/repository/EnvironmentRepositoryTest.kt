@@ -56,6 +56,13 @@ class EnvironmentRepositoryTest {
     @After
     fun close() = database.close()
 
+    /** Plants a stored code the way a past build or a hand edit could have: the default row, then the code. */
+    private suspend fun plantStoredCode(code: String) {
+        val dao = database.appSettingsDao()
+        dao.insertDefault(AppSettingsEntity(environmentCode = code))
+        dao.setEnvironmentCode(code)
+    }
+
     private suspend fun storedCode(): String? = database.appSettingsDao().observeEnvironmentCode().first()
 
     @Test
@@ -77,14 +84,14 @@ class EnvironmentRepositoryTest {
 
     @Test
     fun aStoredProductionCodeIsReadAsTest() = runTest {
-        database.appSettingsDao().upsert(AppSettingsEntity(environmentCode = "2"))
+        plantStoredCode("2")
 
         assertEquals(Environment.TEST, repository.activeEnvironment.first())
     }
 
     @Test
     fun aStoredUnknownCodeIsReadAsTest() = runTest {
-        database.appSettingsDao().upsert(AppSettingsEntity(environmentCode = "9"))
+        plantStoredCode("9")
 
         assertEquals(Environment.TEST, repository.activeEnvironment.first())
     }
@@ -105,7 +112,7 @@ class EnvironmentRepositoryTest {
         }
         withTimeout(TIMEOUT_MS) { firstSeen.await() }
 
-        database.appSettingsDao().upsert(AppSettingsEntity(environmentCode = "9"))
+        plantStoredCode("9")
 
         assertEquals(listOf(Environment.TEST, Environment.TEST), withTimeout(TIMEOUT_MS) { emissions.await() })
     }

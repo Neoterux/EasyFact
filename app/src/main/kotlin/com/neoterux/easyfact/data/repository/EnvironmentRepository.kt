@@ -55,7 +55,8 @@ class EnvironmentRepository @Inject constructor(
 
     suspend fun set(environment: Environment): Outcome<Unit, EnvironmentError> {
         if (environment != Environment.TEST) return Outcome.Err(EnvironmentError.ProductionLocked)
-        settings.upsert(AppSettingsEntity(environmentCode = Environment.TEST.code))
+        settings.insertDefault(AppSettingsEntity(environmentCode = Environment.TEST.code))
+        settings.setEnvironmentCode(Environment.TEST.code)
         return Outcome.Ok(Unit)
     }
 }
