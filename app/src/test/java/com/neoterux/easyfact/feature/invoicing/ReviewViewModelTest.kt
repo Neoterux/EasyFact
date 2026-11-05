@@ -45,6 +45,7 @@ import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -116,6 +117,15 @@ class ReviewViewModelTest {
         /** While set, every value the observed template flow emits is replaced by a read failure. */
         @Volatile var failReads = false
 
+        /** While set, looking the draft up fails. */
+        @Volatile var failFind = false
+
+        /** While set, looking the draft up waits, so a retry can be observed while it is in flight. */
+        @Volatile var findGate: CompletableDeferred<Unit>? = null
+
+        val findCalls = AtomicInteger()
+        val templateObservations = AtomicInteger()
+
         @Volatile var writeGate: CompletableDeferred<Unit>? = null
 
         @Volatile var commitGate: CompletableDeferred<Unit>? = null
@@ -139,9 +149,15 @@ class ReviewViewModelTest {
         fun viewModel(): ReviewViewModel {
             val model = ReviewViewModel(
                 target = ReviewTarget(ReviewFixtures.TEMPLATE_ID, "2026-10"),
-                findDraft = { _, _ -> draft.value?.id },
+                findDraft = { _, _ ->
+                    findCalls.incrementAndGet()
+                    findGate?.await()
+                    if (failFind) throw IllegalStateException("synthetic storage failure")
+                    draft.value?.id
+                },
                 observeDraft = { draft },
                 observeTemplate = {
+                    templateObservations.incrementAndGet()
                     templateFlow.onEach { if (failReads) throw IllegalStateException("synthetic storage failure") }
                 },
                 observeCustomer = { customerFlow },
@@ -273,6 +289,103 @@ class ReviewViewModelTest {
         assertEquals(listOf("2610", "2610-B"), recovered.model?.lines?.map { it.code })
         assertEquals(mapOf(1L to "3", 2L to "2,5"), recovered.fieldText)
         assertEquals(emptyList<ReviewEvent>(), rig.events.toList())
+    }
+
+    @Test
+    fun aDraftLookupThatThrowsShowsTheFailureAndTheRetryShowsTheDraft() {
+        val rig = Rig()
+        rig.failFind = true
+        val model = rig.viewModel()
+
+        assertTrue(model.uiState.value.loadFailed)
+        assertFalse(model.uiState.value.loading)
+        assertFalse(model.uiState.value.gone)
+        assertEquals(emptyList<ReviewEvent>(), rig.events.toList())
+        assertTrue(rig.logged.any { it.contains("review draft observation failed") })
+        assertTrue(rig.logged.none { it.contains(ReviewFixtures.CUSTOMER_NAME) })
+
+        rig.failFind = false
+        model.onRetryLoad()
+
+        assertFalse(model.uiState.value.loadFailed)
+        assertEquals(listOf("2610", "2610-B"), model.uiState.value.model?.lines?.map { it.code })
+        assertEquals(emptyList<ReviewEvent>(), rig.events.toList())
+    }
+
+    @Test
+    fun aFailureAfterTheDraftWasShownKeepsWhatWasTypedAndTheRetryShowsItAgain() {
+        val rig = Rig()
+        val model = rig.viewModel()
+        model.onQuantityChange(1L, "3")
+        assertEquals(1, rig.quantityWrites.size)
+
+        rig.failReads = true
+        rig.templateFlow.value = template().copy(name = "Renamed plan")
+
+        assertTrue(model.uiState.value.loadFailed)
+        assertEquals(null, model.uiState.value.model)
+        assertEquals(emptyList<ReviewEvent>(), rig.events.toList())
+
+        rig.failReads = false
+        model.onRetryLoad()
+
+        val state = model.uiState.value
+        assertFalse(state.loadFailed)
+        assertEquals("3", state.fieldText[1L])
+        assertEquals(1L, rig.quantityWrites.last().first)
+        assertEquals(0, BigDecimal("3").compareTo(rig.quantityWrites.last().second))
+        assertTrue(rig.logged.none { it.contains(ReviewFixtures.CUSTOMER_NAME) })
+        assertEquals(emptyList<ReviewEvent>(), rig.events.toList())
+    }
+
+    @Test
+    fun inputWhileTheReadHasFailedStoresNothing() {
+        val rig = Rig()
+        rig.failReads = true
+        val model = rig.viewModel()
+
+        model.onQuantityChange(1L, "4")
+        model.onIssue()
+
+        assertTrue(model.uiState.value.loadFailed)
+        assertEquals(emptyList<Pair<Long, BigDecimal?>>(), rig.quantityWrites.toList())
+        assertEquals(emptyList<DraftId>(), rig.commitCalls.toList())
+        assertEquals(emptyMap<Long, String>(), model.uiState.value.fieldText)
+    }
+
+    @Test
+    fun aRetryOutsideTheFailedStateOrRepeatedWhileLoadingStartsNoExtraObservation() {
+        val rig = Rig()
+        val model = rig.viewModel()
+
+        // Ready: a tap does nothing.
+        model.onRetryLoad()
+        assertEquals(1, rig.findCalls.get())
+        assertEquals(1, rig.templateObservations.get())
+
+        // Failed, then two quick taps while the new lookup is still in flight: one new lookup only.
+        val failing = Rig()
+        failing.failFind = true
+        val failed = failing.viewModel()
+        assertTrue(failed.uiState.value.loadFailed)
+        failing.failFind = false
+        failing.findGate = CompletableDeferred()
+        failed.onRetryLoad()
+        failed.onRetryLoad()
+
+        assertTrue(failed.uiState.value.loading)
+        assertFalse(failed.uiState.value.loadFailed)
+        assertEquals(2, failing.findCalls.get())
+
+        failing.findGate?.complete(Unit)
+
+        assertFalse(failed.uiState.value.loading)
+        assertEquals(2, failing.findCalls.get())
+        assertEquals(1, failing.templateObservations.get())
+
+        // Ready again: a further tap does nothing.
+        failed.onRetryLoad()
+        assertEquals(2, failing.findCalls.get())
     }
 
     // --- Typing and autosave -------------------------------------------------------------------------------------
