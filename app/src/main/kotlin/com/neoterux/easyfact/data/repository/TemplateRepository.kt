@@ -23,6 +23,7 @@ import com.neoterux.easyfact.data.local.template.InvoiceTemplateEntity
 import com.neoterux.easyfact.data.local.template.TemplateFieldEntity
 import com.neoterux.easyfact.data.local.template.TemplateLineEntity
 import com.neoterux.easyfact.feature.templates.domain.CreditTermSetting
+import com.neoterux.easyfact.feature.templates.domain.CreditUnit
 import com.neoterux.easyfact.feature.templates.domain.ExtraField
 import com.neoterux.easyfact.feature.templates.domain.LineDefinition
 import com.neoterux.easyfact.feature.templates.domain.Template
@@ -225,6 +226,6 @@ class TemplateRepository @Inject constructor(
 
     private companion object {
         /** The stored name of the one credit unit, days (D-29). */
-        const val CREDIT_UNIT_NAME = "DAYS"
+        val CREDIT_UNIT_NAME: String = CreditUnit.DAYS.name
     }
 }
