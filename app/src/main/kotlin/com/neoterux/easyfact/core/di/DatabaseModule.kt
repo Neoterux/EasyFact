@@ -20,10 +20,13 @@ package com.neoterux.easyfact.core.di
 import android.content.Context
 import com.neoterux.easyfact.data.local.AppDatabase
 import com.neoterux.easyfact.data.local.buildAppDatabase
+import com.neoterux.easyfact.data.local.customer.CustomerDao
+import com.neoterux.easyfact.data.local.invoice.InvoiceDao
 import com.neoterux.easyfact.data.local.issuer.IssuerProfileDao
 import com.neoterux.easyfact.data.local.sequence.SequenceDao
 import com.neoterux.easyfact.data.local.settings.AppSettingsDao
 import com.neoterux.easyfact.data.local.setup.SetupAckDao
+import com.neoterux.easyfact.data.local.template.TemplateDao
 import com.neoterux.easyfact.data.local.vault.CertificateVaultDao
 import dagger.Module
 import dagger.Provides
@@ -64,4 +67,13 @@ object DatabaseModule {
 
     @Provides
     fun setupAckDao(database: AppDatabase): SetupAckDao = database.setupAckDao()
+
+    @Provides
+    fun customerDao(database: AppDatabase): CustomerDao = database.customerDao()
+
+    @Provides
+    fun templateDao(database: AppDatabase): TemplateDao = database.templateDao()
+
+    @Provides
+    fun invoiceDao(database: AppDatabase): InvoiceDao = database.invoiceDao()
 }
