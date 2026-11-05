@@ -68,16 +68,23 @@ class TemplateRepository @Inject constructor(
     /** Every template, newest first. A row this build cannot read (an unknown stored code) is not shown. */
     fun observeAll(): Flow<List<Template>> {
         val dao = db.templateDao()
+        val invoices = db.invoiceDao()
         return dao.observeAll().map { rows ->
-            rows.mapNotNull { row -> toTemplate(row, dao.lines(row.id), dao.fields(row.id)) }
+            rows.mapNotNull { row ->
+                toTemplate(row, dao.lines(row.id), dao.fields(row.id), invoices.countCommittedForTemplate(row.id) > 0)
+            }
         }
     }
 
-    /** The template with [id], re-emitted when its row, lines or fields change; `null` when there is none. */
+    /**
+     * The template with [id], re-emitted when its row, lines or fields change; `null` when there is none.
+     * [Template.customerLocked] is read at each emission, so it follows a commit only at the next one.
+     */
     fun observe(id: Long): Flow<Template?> {
         val dao = db.templateDao()
+        val invoices = db.invoiceDao()
         return combine(dao.observe(id), dao.observeLines(id), dao.observeFields(id)) { row, lines, fields ->
-            row?.let { toTemplate(it, lines, fields) }
+            row?.let { toTemplate(it, lines, fields, invoices.countCommittedForTemplate(id) > 0) }
         }
     }
 
@@ -85,7 +92,30 @@ class TemplateRepository @Inject constructor(
     suspend fun get(id: Long): Template? {
         val dao = db.templateDao()
         val row = dao.get(id) ?: return null
-        return toTemplate(row, dao.lines(id), dao.fields(id))
+        return toTemplate(row, dao.lines(id), dao.fields(id), isCustomerLocked(id))
+    }
+
+    /**
+     * Whether the template's customer can no longer change: any invoice that is not a draft exists for it
+     * (D-30). Before the first document the customer may still be corrected.
+     */
+    suspend fun isCustomerLocked(templateId: Long): Boolean = db.invoiceDao().countCommittedForTemplate(templateId) > 0
+
+    /**
+     * A copy of the template as an unsaved [TemplateInput] (D-27, TMPL-07): [nameSuffix] is appended to the name
+     * (the editor passes the localised text, so no wording lives here), the customer, lines and extra fields
+     * are the original's in order, and every line id is `null`. Saving it therefore creates a new template with
+     * new line ids that carries no draft, no skip and no document of the original. Nothing is written here.
+     */
+    suspend fun duplicate(templateId: Long, nameSuffix: String): Outcome<TemplateInput, TemplateSaveError> {
+        val original = get(templateId) ?: return Outcome.Err(TemplateSaveError.NotFound)
+        return Outcome.Ok(
+            original.toInput().copy(
+                id = null,
+                name = original.name + nameSuffix,
+                lines = original.lines.map { it.copy(id = null) },
+            ),
+        )
     }
 
     /**
@@ -98,12 +128,23 @@ class TemplateRepository @Inject constructor(
     suspend fun save(input: TemplateInput): Outcome<Long, TemplateSaveError> {
         val templates = db.templateDao()
         val customers = db.customerDao()
+        val invoices = db.invoiceDao()
         val now = clock.millis()
         return try {
             db.withWriteTransaction<Outcome<Long, TemplateSaveError>> {
                 val existing = input.id?.let { templates.get(it) }
                 if (input.id != null && existing == null) {
                     return@withWriteTransaction Outcome.Err(TemplateSaveError.NotFound)
+                }
+                // A saved template keeps its strategy (OD-4, Pitfall 4) and, once a document exists, its customer
+                // (D-30). These are checked here, in the repository, so no screen can bypass them.
+                if (existing != null && input.strategy != null && input.strategy.name != existing.strategy) {
+                    return@withWriteTransaction Outcome.Err(TemplateSaveError.StrategyLocked)
+                }
+                if (existing != null && input.customerId != null && input.customerId != existing.customerId &&
+                    invoices.countCommittedForTemplate(existing.id) > 0
+                ) {
+                    return@withWriteTransaction Outcome.Err(TemplateSaveError.CustomerLocked)
                 }
                 val customer = input.customerId?.let { customers.get(it) }
                 if (input.customerId != null && (customer == null || customer.archivedFromPeriod != null)) {
@@ -130,7 +171,12 @@ class TemplateRepository @Inject constructor(
                     existing.id
                 }
                 val removed = storedIds - keptIds.toSet()
-                if (removed.isNotEmpty()) templates.deleteLines(templateId, removed.toList())
+                if (removed.isNotEmpty()) {
+                    // The removed lines' inputs go from DRAFT invoices only; a committed document's inputs stay
+                    // (they feed the next prefill, D-14), and the surviving lines' quantities are not touched.
+                    templates.deleteLines(templateId, removed.toList())
+                    invoices.deleteDraftInputsForLines(removed.toList())
+                }
                 cleaned.lines.forEachIndexed { position, line ->
                     val row = lineRow(templateId, position, line)
                     if (line.id == null) templates.insertLine(row) else templates.updateLine(row)
@@ -198,6 +244,7 @@ class TemplateRepository @Inject constructor(
         row: InvoiceTemplateEntity,
         lines: List<TemplateLineEntity>,
         fields: List<TemplateFieldEntity>,
+        customerLocked: Boolean,
     ): Template? {
         val strategy = TemplateStrategy.entries.firstOrNull { it.name == row.strategy } ?: return null
         val payment = PaymentMethod.entries.firstOrNull { it.code == row.paymentMethod } ?: return null
@@ -220,7 +267,7 @@ class TemplateRepository @Inject constructor(
             creditTerm = if (days != null && row.creditUnit == CREDIT_UNIT_NAME) CreditTermSetting(days) else null,
             extraFields = fields.sortedWith(compareBy({ it.position }, { it.id })).map { ExtraField(it.name, it.valuePattern) },
             createdAt = Instant.ofEpochMilli(row.createdAt),
-            customerLocked = false,
+            customerLocked = customerLocked,
         )
     }
 
