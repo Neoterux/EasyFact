@@ -22,12 +22,14 @@ import com.neoterux.easyfact.data.local.AppDatabase
 import com.neoterux.easyfact.data.local.invoice.InvoiceEntity
 import com.neoterux.easyfact.data.local.invoice.InvoiceLineInputEntity
 import com.neoterux.easyfact.data.local.invoice.InvoiceStatus
+import com.neoterux.easyfact.data.local.invoice.WorklistSkipEntity
 import com.neoterux.easyfact.feature.invoicing.domain.DraftId
 import com.neoterux.easyfact.feature.invoicing.domain.DraftNumbers
 import com.neoterux.easyfact.feature.invoicing.domain.DraftSnapshot
 import com.neoterux.easyfact.feature.invoicing.domain.DraftWriteError
 import com.neoterux.easyfact.feature.invoicing.domain.OpenDraftError
 import com.neoterux.easyfact.feature.invoicing.domain.PrefillSource
+import com.neoterux.easyfact.feature.invoicing.domain.SkipError
 import com.neoterux.easyfact.invoicing.result.Outcome
 import java.math.BigDecimal
 import java.time.Clock
@@ -181,6 +183,43 @@ class DraftRepository @Inject constructor(
         if (amount != null && amount.signum() < 0) return Outcome.Err(DraftWriteError.Negative)
         val changed = db.invoiceDao().setLumpSum(id.value, amount?.let(DraftNumbers::toStored), clock.millis())
         return if (changed == 0) Outcome.Err(DraftWriteError.NotADraft) else Outcome.Ok(Unit)
+    }
+
+    /**
+     * Removes draft [id] and its inputs ("Descartar borrador", D-09). A committed document is never matched and
+     * answers [DraftWriteError.NotADraft].
+     */
+    suspend fun discard(id: DraftId): Outcome<Unit, DraftWriteError> =
+        if (db.invoiceDao().deleteDraft(id.value) == 0) Outcome.Err(DraftWriteError.NotADraft) else Outcome.Ok(Unit)
+
+    /**
+     * Marks [month] as not to be billed for [templateId] (D-05). Refused with [SkipError.HasDocument] when a
+     * committed document exists for the template and month, and with [SkipError.DraftExists] when a draft exists
+     * and [discardDraft] is `false`; with [discardDraft] `true` the draft is deleted and the skip stored in the
+     * same transaction.
+     */
+    suspend fun skip(templateId: Long, month: YearMonth, discardDraft: Boolean): Outcome<Unit, SkipError> {
+        val invoices = db.invoiceDao()
+        val key = month.toString()
+        val now = clock.millis()
+        return db.withWriteTransaction<Outcome<Unit, SkipError>> {
+            val existing = invoices.forTemplateAndMonth(templateId, key)
+            if (existing.any { it.status != InvoiceStatus.DRAFT_NAME }) {
+                return@withWriteTransaction Outcome.Err(SkipError.HasDocument)
+            }
+            val draft = existing.firstOrNull()
+            if (draft != null) {
+                if (!discardDraft) return@withWriteTransaction Outcome.Err(SkipError.DraftExists)
+                invoices.deleteDraft(draft.id)
+            }
+            invoices.insertSkip(WorklistSkipEntity(templateId, key, now))
+            Outcome.Ok(Unit)
+        }
+    }
+
+    /** Removes the skip of [templateId] for [month]; the same template's other months are untouched. */
+    suspend fun restore(templateId: Long, month: YearMonth) {
+        db.invoiceDao().deleteSkip(templateId, month.toString())
     }
 
     private suspend fun prefillOf(sourceId: Long): PrefillSource? {
