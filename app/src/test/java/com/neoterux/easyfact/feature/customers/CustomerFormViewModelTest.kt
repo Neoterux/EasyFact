@@ -28,24 +28,31 @@ import com.neoterux.easyfact.data.remote.LookupResult
 import com.neoterux.easyfact.data.remote.RucLookup
 import com.neoterux.easyfact.data.remote.RucRecord
 import com.neoterux.easyfact.data.repository.CustomerRepository
+import com.neoterux.easyfact.data.repository.TemplateFieldCount
 import com.neoterux.easyfact.feature.customers.domain.Customer
+import com.neoterux.easyfact.feature.customers.domain.CustomerField
+import com.neoterux.easyfact.feature.customers.domain.CustomerFieldError
 import com.neoterux.easyfact.feature.customers.domain.CustomerIdType
+import com.neoterux.easyfact.feature.customers.domain.CustomerInput
+import com.neoterux.easyfact.feature.customers.domain.CustomerSaveError
 import com.neoterux.easyfact.feature.customers.domain.LookupState
 import com.neoterux.easyfact.feature.customers.domain.NameSource
+import com.neoterux.easyfact.feature.customers.domain.TaxpayerWarning
 import com.neoterux.easyfact.feature.customers.ui.CustomerFormEvent
 import com.neoterux.easyfact.feature.customers.ui.CustomerFormTarget
 import com.neoterux.easyfact.feature.customers.ui.CustomerFormViewModel
+import com.neoterux.easyfact.invoicing.result.Outcome
 import com.neoterux.easyfact.testing.SyntheticIdNumbers
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
@@ -54,9 +61,10 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -83,7 +91,11 @@ class CustomerFormViewModelTest {
     private val logger = Logger(LogSink { _, _, message -> logged += message })
     private val ruc = SyntheticIdNumbers.privateRuc(5)
 
-    /** A lookup that records every call and can be held open, and held open past cancellation. */
+    /**
+     * A lookup that records every call and can be held open. With [ignoreCancellation] it swallows the cancellation
+     * that interrupts the hold and still answers, as a client that does not honour cancellation would, so a test
+     * can prove a stale answer is discarded by its own check and not only by the job being cancelled.
+     */
     private class FakeLookup : RucLookup {
         val calls = CopyOnWriteArrayList<String>()
 
@@ -99,7 +111,15 @@ class CustomerFormViewModelTest {
             calls += ruc
             val held = gate
             if (held != null) {
-                if (ignoreCancellation) withContext(NonCancellable) { held.await() } else held.await()
+                if (ignoreCancellation) {
+                    try {
+                        held.await()
+                    } catch (_: CancellationException) {
+                        // Deliberately swallowed: this fake models a client that does not honour cancellation.
+                    }
+                } else {
+                    held.await()
+                }
             }
             return answer(ruc)
         }
@@ -120,17 +140,20 @@ class CustomerFormViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun viewModel(target: CustomerFormTarget = CustomerFormTarget(null)): CustomerFormViewModel =
-        CustomerFormViewModel(
-            target = target,
-            observeCustomer = repository::observe,
-            saveCustomer = repository::save,
-            recordLookup = repository::recordLookup,
-            templateFieldCounts = repository::templateFieldCounts,
-            rucLookup = lookup,
-            clock = clock,
-            logger = logger,
-        ).also { created += it }
+    private fun viewModel(
+        target: CustomerFormTarget = CustomerFormTarget(null),
+        saveCustomer: suspend (CustomerInput) -> Outcome<Long, CustomerSaveError> = repository::save,
+        templateFieldCounts: suspend (Long) -> List<TemplateFieldCount> = repository::templateFieldCounts,
+    ): CustomerFormViewModel = CustomerFormViewModel(
+        target = target,
+        observeCustomer = repository::observe,
+        saveCustomer = saveCustomer,
+        recordLookup = repository::recordLookup,
+        templateFieldCounts = templateFieldCounts,
+        rucLookup = lookup,
+        clock = clock,
+        logger = logger,
+    ).also { created += it }
 
     /** The events the model sends, as a channel the test can wait on. */
     private fun eventsOf(model: CustomerFormViewModel): Channel<CustomerFormEvent> {
@@ -173,5 +196,500 @@ class CustomerFormViewModelTest {
         assertEquals("ACTIVO", stored.lookup?.status)
         assertEquals(instant, stored.lookup?.checkedAt)
         assertEquals(false, model.uiState.value.dirty)
+    }
+
+    // --- helpers for the cases below -----------------------------------------------------------------
+
+    private suspend fun existingCustomer(
+        identification: String = ruc,
+        type: CustomerIdType = CustomerIdType.RUC,
+        name: String = "Stored Name S.A.",
+        address: String? = null,
+        phone: String? = null,
+        extras: List<String> = emptyList(),
+    ): Long {
+        val input = CustomerInput(null, type, identification, name, "customer@example.com", extras, address, phone, null)
+        val result = repository.save(input)
+        assertTrue("the fixture customer was refused", result is Outcome.Ok)
+        return (result as Outcome.Ok).value
+    }
+
+    private suspend fun CustomerFormViewModel.settled() = uiState.first { !it.saving && !it.loading }
+
+    private suspend fun CustomerFormViewModel.saveAndSettle() {
+        save()
+        uiState.first { !it.saving }
+    }
+
+    private fun found(status: String = "ACTIVO", ghost: String = "NO", name: String = "TEST TAXPAYER S.A.") =
+        { queried: String -> LookupResult.Found(RucRecord(queried, name, status, ghost, "NO")) }
+
+    // --- a late or stale answer never lands ----------------------------------------------------------
+
+    @Test
+    fun anAnswerThatArrivesAfterTheNumberWasEditedIsDiscardedEvenWhenTheClientIgnoresCancellation() = runTest {
+        lookup.gate = CompletableDeferred()
+        lookup.ignoreCancellation = true
+        val model = viewModel()
+
+        model.typeNumber(ruc)
+        assertTrue(model.uiState.value.lookup is LookupState.Running)
+        model.onNumberChange(ruc.dropLast(1))
+        lookup.gate?.complete(Unit)
+
+        val state = model.uiState.value
+        assertEquals("", state.legalName)
+        assertEquals(NameSource.Empty, state.nameSource)
+        assertEquals(LookupState.Waiting, state.lookup)
+        assertTrue(state.warnings.isEmpty())
+    }
+
+    @Test
+    fun editingTheNumberCancelsTheRunningLookupSoItsAnswerNeverArrives() = runTest {
+        lookup.gate = CompletableDeferred()
+        val model = viewModel()
+
+        model.typeNumber(ruc)
+        model.onNumberChange(ruc.dropLast(1))
+        lookup.gate?.complete(Unit)
+
+        assertEquals(listOf(ruc), lookup.calls.toList())
+        assertEquals("", model.uiState.value.legalName)
+        assertEquals(LookupState.Waiting, model.uiState.value.lookup)
+    }
+
+    @Test
+    fun aDigitTypedBackToAValidRucStartsOneNewLookupAndTheOldAnswerIsLost() = runTest {
+        lookup.gate = CompletableDeferred()
+        val model = viewModel()
+
+        model.typeNumber(ruc)
+        model.onNumberChange(ruc.dropLast(1))
+        model.onNumberChange(ruc)
+        lookup.gate?.complete(Unit)
+
+        assertEquals(listOf(ruc, ruc), lookup.calls.toList())
+        assertEquals("TEST TAXPAYER S.A.", model.uiState.value.legalName)
+    }
+
+    @Test
+    fun changingTheTypeFromRucToCedulaClearsTheLookupBlockAndItsConditions() = runTest {
+        lookup.answer = found(status = "SUSPENDIDO", ghost = "SI")
+        val model = viewModel()
+        model.typeNumber(ruc)
+        assertEquals(2, model.uiState.value.warnings.size)
+
+        model.onTypeChange(CustomerIdType.CEDULA)
+
+        val state = model.uiState.value
+        assertEquals(LookupState.Waiting, state.lookup)
+        assertTrue(state.warnings.isEmpty())
+        assertNull(state.warningsCheckedAt)
+        assertEquals(1, lookup.calls.size)
+    }
+
+    @Test
+    fun aNumberOfAnotherTypeNeverStartsALookup() = runTest {
+        val model = viewModel()
+
+        model.onTypeChange(CustomerIdType.PASSPORT)
+        model.typeNumber("AB123456")
+
+        assertTrue(lookup.calls.isEmpty())
+        assertEquals(LookupState.Waiting, model.uiState.value.lookup)
+    }
+
+    // --- the prefill never overwrites typing (CUST-03) -----------------------------------------------
+
+    @Test
+    fun aLookupNeverOverwritesANameTheUserTyped() = runTest {
+        val model = viewModel()
+        model.onNameChange("My own name")
+
+        model.typeNumber(ruc)
+
+        val state = model.uiState.value
+        assertEquals("My own name", state.legalName)
+        assertEquals(NameSource.Typed, state.nameSource)
+        assertTrue("the lookup still answered", state.lookup is LookupState.Found)
+    }
+
+    @Test
+    fun aSecondRucReplacesAnUntouchedPrefillButNotAnEditedOne() = runTest {
+        val other = SyntheticIdNumbers.privateRuc(8)
+        lookup.answer = { queried ->
+            val name = if (queried == ruc) "FIRST TAXPAYER S.A." else "SECOND TAXPAYER S.A."
+            LookupResult.Found(RucRecord(queried, name, "ACTIVO", "NO", "NO"))
+        }
+        val model = viewModel()
+        model.typeNumber(ruc)
+        model.onNumberChange(other)
+        assertEquals("SECOND TAXPAYER S.A.", model.uiState.value.legalName)
+
+        model.onNameChange("SECOND TAXPAYER S.A. (my branch)")
+        model.onNumberChange(ruc)
+
+        assertEquals("SECOND TAXPAYER S.A. (my branch)", model.uiState.value.legalName)
+    }
+
+    // --- a failure or a flag never blocks saving (CUST-04, CUST-07) ----------------------------------
+
+    @Test
+    fun everyLookupFailureIsShownAndSavingStillSucceedsWithTheTypedData() = runTest {
+        for ((index, reason) in LookupFailure.entries.withIndex()) {
+            lookup.answer = { LookupResult.Failed(reason) }
+            val model = viewModel()
+            val events = eventsOf(model)
+            val number = SyntheticIdNumbers.privateRuc(20 + index)
+
+            model.onNameChange("Typed Customer $index S.A.")
+            model.typeNumber(number)
+            assertEquals("failure $reason", LookupState.Failed(reason), model.uiState.value.lookup)
+            model.onEmailChange("customer@example.com")
+            model.save()
+
+            assertEquals("failure $reason", CustomerFormEvent.Saved, events.receive())
+        }
+        assertEquals(LookupFailure.entries.size, storedCustomers().size)
+    }
+
+    @Test
+    fun aLookupThatThrowsIsAnUnexpectedAnswerAndNothingEscapes() = runTest {
+        lookup.answer = { throw IllegalStateException("boom") }
+        val model = viewModel()
+
+        model.typeNumber(ruc)
+
+        assertEquals(LookupState.Failed(LookupFailure.UNEXPECTED_BODY), model.uiState.value.lookup)
+        assertTrue(logged.none { it.contains(ruc) })
+    }
+
+    @Test
+    fun aSuspendedStatusAndAGhostFlagShowAsWarningsWithTheirDateAndSavingSucceeds() = runTest {
+        lookup.answer = found(status = "SUSPENDIDO", ghost = "SI")
+        val model = viewModel()
+        val events = eventsOf(model)
+
+        model.typeNumber(ruc)
+
+        val state = model.uiState.value
+        assertEquals(listOf(TaxpayerWarning.Status("SUSPENDIDO"), TaxpayerWarning.Ghost), state.warnings)
+        assertEquals(instant, state.warningsCheckedAt)
+
+        model.onEmailChange("customer@example.com")
+        model.save()
+
+        assertEquals(CustomerFormEvent.Saved, events.receive())
+        assertEquals("SI", storedCustomers().single().lookup?.ghostFlag)
+    }
+
+    // --- refresh on open (D-18) ----------------------------------------------------------------------
+
+    @Test
+    fun openingAnExistingRucCustomerRunsOneLookupAndStoresAFoundResultWithTheClockInstant() = runTest {
+        val id = existingCustomer()
+        repository.recordLookup(id, RucRecord(ruc, null, "ACTIVO", "NO", "NO"), Instant.parse("2026-01-10T12:00:00Z"))
+        lookup.answer = found(status = "SUSPENDIDO", name = "RENAMED TAXPAYER S.A.")
+
+        val model = viewModel(CustomerFormTarget(id))
+        model.uiState.first { (it.lookup as? LookupState.Found)?.record?.taxpayerStatus == "SUSPENDIDO" }
+
+        assertEquals(listOf(ruc), lookup.calls.toList())
+        val stored = repository.observe(id).first { it?.lookup?.status == "SUSPENDIDO" }
+        assertEquals(instant, stored?.lookup?.checkedAt)
+        val state = model.uiState.value
+        assertEquals("the stored name is the user's and is not replaced", "Stored Name S.A.", state.legalName)
+        assertFalse("opening and refreshing is not an edit", state.dirty)
+        assertEquals(listOf(TaxpayerWarning.Status("SUSPENDIDO")), state.warnings)
+    }
+
+    @Test
+    fun aFailedRefreshLeavesTheStoredStatusAndDateAndKeepsTheirWarningsVisible() = runTest {
+        val id = existingCustomer()
+        val oldDate = Instant.parse("2026-01-10T12:00:00Z")
+        repository.recordLookup(id, RucRecord(ruc, null, "SUSPENDIDO", "NO", "NO"), oldDate)
+        lookup.answer = { LookupResult.Failed(LookupFailure.NO_ANSWER) }
+
+        val model = viewModel(CustomerFormTarget(id))
+        model.uiState.first { it.lookup is LookupState.Failed }
+
+        val state = model.uiState.value
+        assertEquals(listOf(TaxpayerWarning.Status("SUSPENDIDO")), state.warnings)
+        assertEquals(oldDate, state.warningsCheckedAt)
+        val stored = repository.observe(id).first()
+        assertEquals("SUSPENDIDO", stored?.lookup?.status)
+        assertEquals(oldDate, stored?.lookup?.checkedAt)
+    }
+
+    @Test
+    fun aResultForANumberEditedInIsRecordedOnlyAfterTheSaveThatStoresIt() = runTest {
+        val other = SyntheticIdNumbers.privateRuc(9)
+        lookup.answer = { queried ->
+            LookupResult.Found(RucRecord(queried, "TEST TAXPAYER S.A.", if (queried == ruc) "ACTIVO" else "SUSPENDIDO", "NO", "NO"))
+        }
+        val id = existingCustomer()
+        val events = eventsOf(viewModel(CustomerFormTarget(id)).also { it.settled() })
+        repository.observe(id).first { it?.lookup?.status == "ACTIVO" }
+        val model = viewModel(CustomerFormTarget(id))
+        model.settled()
+
+        model.onNumberChange(other)
+        model.uiState.first { (it.lookup as? LookupState.Found)?.record?.ruc == other }
+
+        assertEquals(
+            "the result belongs to the new number and must not be written ahead of the save",
+            "ACTIVO",
+            repository.observe(id).first()?.lookup?.status,
+        )
+        val saved = eventsOf(model)
+        model.save()
+        assertEquals(CustomerFormEvent.Saved, saved.receive())
+        val stored = repository.observe(id).first()
+        assertEquals(other, stored?.identification)
+        assertEquals("SUSPENDIDO", stored?.lookup?.status)
+        assertTrue(events.tryReceive().isFailure)
+    }
+
+    @Test
+    fun aCustomerThatCannotBeFoundShowsALoadFailureInsteadOfAForm() = runTest {
+        val model = viewModel(CustomerFormTarget(9_999L))
+
+        val state = model.uiState.first { !it.loading }
+
+        assertTrue(state.loadFailed)
+        assertTrue(lookup.calls.isEmpty())
+    }
+
+    // --- consumidor final (D-20) ---------------------------------------------------------------------
+
+    @Test
+    fun consumidorFinalOpensWithItsIdentityLockedAndItsEmailStillRequired() = runTest {
+        repository.ensureBuiltIn()
+        val builtInId = repository.observeAll().first().single { it.builtIn }.id
+        val model = viewModel(CustomerFormTarget(builtInId))
+        val events = eventsOf(model)
+        val opened = model.settled()
+
+        assertTrue(opened.builtIn)
+        assertEquals(CustomerIdType.CONSUMIDOR_FINAL, opened.idType)
+        model.onTypeChange(CustomerIdType.RUC)
+        model.onNumberChange("123")
+        model.onNameChange("Another name")
+        assertEquals("identity edits are ignored", opened, model.uiState.value)
+        assertTrue(lookup.calls.isEmpty())
+
+        model.saveAndSettle()
+        assertEquals(
+            CustomerFieldError.Required(CustomerField.BILLING_EMAIL),
+            model.uiState.value.errors[CustomerField.BILLING_EMAIL],
+        )
+
+        model.onEmailChange("customer@example.com")
+        model.save()
+        assertEquals(CustomerFormEvent.Saved, events.receive())
+    }
+
+    // --- saving: refusals, storage failure, in-flight (UI-SPEC S6) -----------------------------------
+
+    @Test
+    fun aDuplicateIdentificationSetsTheDuplicateStateAndSendsNoSavedEvent() = runTest {
+        existingCustomer()
+        lookup.answer = { LookupResult.Failed(LookupFailure.OFFLINE) }
+        val model = viewModel()
+        val events = eventsOf(model)
+        model.onNameChange("Typed Customer S.A.")
+        model.typeNumber(ruc)
+        model.onEmailChange("customer@example.com")
+
+        model.saveAndSettle()
+
+        assertEquals(CustomerSaveError.DuplicateIdentification(archived = false), model.uiState.value.duplicate)
+        assertTrue(events.tryReceive().isFailure)
+
+        model.onNumberChange(ruc.dropLast(1))
+        assertNull("editing the number clears the refusal", model.uiState.value.duplicate)
+    }
+
+    @Test
+    fun aDuplicateOfAnArchivedCustomerSaysSo() = runTest {
+        val id = existingCustomer()
+        assertTrue(repository.archive(id) is Outcome.Ok)
+        lookup.answer = { LookupResult.Failed(LookupFailure.OFFLINE) }
+        val model = viewModel()
+        model.onNameChange("Typed Customer S.A.")
+        model.typeNumber(ruc)
+        model.onEmailChange("customer@example.com")
+
+        model.saveAndSettle()
+
+        assertEquals(CustomerSaveError.DuplicateIdentification(archived = true), model.uiState.value.duplicate)
+    }
+
+    @Test
+    fun everyFieldFaultIsKeptUnderItsOwnFieldAndEachExtraEmailRowKeepsItsOwn() = runTest {
+        val model = viewModel()
+        model.onAddExtraEmail()
+        model.onAddExtraEmail()
+        model.onExtraEmailChange(0, "not-an-email")
+        model.onExtraEmailChange(1, "also not")
+
+        model.saveAndSettle()
+
+        val state = model.uiState.value
+        assertTrue(state.errors[CustomerField.IDENTIFICATION] is CustomerFieldError.Identification)
+        assertEquals(CustomerFieldError.Required(CustomerField.LEGAL_NAME), state.errors[CustomerField.LEGAL_NAME])
+        assertEquals(CustomerFieldError.Required(CustomerField.BILLING_EMAIL), state.errors[CustomerField.BILLING_EMAIL])
+        assertEquals(setOf(0, 1), state.extraEmailErrors.keys)
+        model.onExtraEmailChange(0, "ok@example.com")
+        assertEquals(setOf(1), model.uiState.value.extraEmailErrors.keys)
+        model.onNameChange("Typed Customer S.A.")
+        assertNull("typing in a field clears that field's fault", model.uiState.value.errors[CustomerField.LEGAL_NAME])
+    }
+
+    @Test
+    fun aStorageExceptionOnSaveBecomesAPlainFailureAndKeepsTheTyping() = runTest {
+        val model = viewModel(saveCustomer = { throw IllegalStateException("storage") })
+        val events = eventsOf(model)
+        model.onNameChange("Typed Customer S.A.")
+
+        model.saveAndSettle()
+
+        val state = model.uiState.value
+        assertTrue(state.saveFailed)
+        assertFalse(state.saving)
+        assertTrue(state.dirty)
+        assertEquals("Typed Customer S.A.", state.legalName)
+        assertTrue(events.tryReceive().isFailure)
+        assertTrue("the log line is constant text", logged.none { it.contains("Typed Customer") })
+    }
+
+    @Test
+    fun theSaveFlagIsOnWhileTheSaveIsInFlightAndASecondSaveIsIgnored() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        var saves = 0
+        val model = viewModel(saveCustomer = { input ->
+            saves++
+            gate.await()
+            repository.save(input)
+        })
+        val events = eventsOf(model)
+        lookup.answer = { LookupResult.Failed(LookupFailure.OFFLINE) }
+        model.onNameChange("Typed Customer S.A.")
+        model.typeNumber(ruc)
+        model.onEmailChange("customer@example.com")
+
+        model.save()
+        model.save()
+
+        assertTrue(model.uiState.value.saving)
+        gate.complete(Unit)
+        assertEquals(CustomerFormEvent.Saved, events.receive())
+        assertFalse(model.uiState.value.saving)
+        assertEquals(1, saves)
+    }
+
+    // --- dirty (UI-SPEC S6, DiscardChangesDialog) ----------------------------------------------------
+
+    @Test
+    fun everyEditSetsDirtyAndANewFormStartsClean() = runTest {
+        val edits: Map<String, (CustomerFormViewModel) -> Unit> = linkedMapOf(
+            "type" to { it.onTypeChange(CustomerIdType.CEDULA) },
+            "number" to { it.onNumberChange("1") },
+            "name" to { it.onNameChange("x") },
+            "email" to { it.onEmailChange("x") },
+            "add extra email" to { it.onAddExtraEmail() },
+            "address" to { it.onAddressChange("x") },
+            "phone" to { it.onPhoneChange("x") },
+            "notes" to { it.onNotesChange("x") },
+        )
+        for ((name, edit) in edits) {
+            val model = viewModel()
+            assertFalse("a new form is clean before $name", model.uiState.value.dirty)
+            edit(model)
+            assertTrue("$name sets dirty", model.uiState.value.dirty)
+        }
+    }
+
+    @Test
+    fun editingOrRemovingAnExtraEmailRowSetsDirty() = runTest {
+        val id = existingCustomer(extras = listOf("billing@example.com"))
+        val changed = viewModel(CustomerFormTarget(id)).also { it.settled() }
+        val removed = viewModel(CustomerFormTarget(id)).also { it.settled() }
+        assertFalse(changed.uiState.value.dirty)
+
+        changed.onExtraEmailChange(0, "other@example.com")
+        removed.onRemoveExtraEmail(0)
+
+        assertTrue(changed.uiState.value.dirty)
+        assertTrue(removed.uiState.value.dirty)
+        assertTrue(removed.uiState.value.extraEmails.isEmpty())
+    }
+
+    @Test
+    fun theAddButtonStopsAtTheMostExtraEmailsAllowed() = runTest {
+        val model = viewModel()
+
+        repeat(8) { model.onAddExtraEmail() }
+
+        assertEquals(5, model.uiState.value.extraEmails.size)
+        assertFalse(model.uiState.value.canAddExtraEmail)
+    }
+
+    // --- template overflow (D-25, research Pitfall 5) ------------------------------------------------
+
+    private val oneTemplateWithTwelveFields: suspend (Long) -> List<TemplateFieldCount> =
+        { listOf(TemplateFieldCount("Plantilla A", 12)) }
+
+    @Test
+    fun anAddressAndThenAPhoneTypedIntoACustomerPushATemplatePastTheCapAndTheNoticeNamesIt() = runTest {
+        val id = existingCustomer()
+        val model = viewModel(CustomerFormTarget(id), templateFieldCounts = oneTemplateWithTwelveFields)
+        model.settled()
+        assertTrue(model.uiState.value.templateOverflow.isEmpty())
+
+        model.onAddressChange("Av. Example 123")
+        assertEquals("remaining is exactly 0", emptyList<String>(), model.uiState.value.templateOverflow)
+        model.onPhoneChange("099 000 0000")
+        assertEquals("remaining is -1", listOf("Plantilla A"), model.uiState.value.templateOverflow)
+
+        model.onPhoneChange("")
+        assertEquals(emptyList<String>(), model.uiState.value.templateOverflow)
+    }
+
+    @Test
+    fun savingWithTheOverflowNoticeShownStillSucceeds() = runTest {
+        val id = existingCustomer()
+        val model = viewModel(CustomerFormTarget(id), templateFieldCounts = oneTemplateWithTwelveFields)
+        val events = eventsOf(model)
+        model.settled()
+        model.onAddressChange("Av. Example 123")
+        model.onPhoneChange("099 000 0000")
+        assertEquals(listOf("Plantilla A"), model.uiState.value.templateOverflow)
+
+        model.save()
+
+        assertEquals(CustomerFormEvent.Saved, events.receive())
+        assertEquals("099 000 0000", repository.observe(id).first()?.phone)
+    }
+
+    @Test
+    fun aNewCustomerNeverLoadsTemplateCountsAndShowsNoOverflow() = runTest {
+        var loads = 0
+        val model = viewModel(templateFieldCounts = { loads++; emptyList() })
+
+        model.onAddressChange("Av. Example 123")
+        model.onPhoneChange("099 000 0000")
+
+        assertTrue(model.uiState.value.templateOverflow.isEmpty())
+        assertEquals(0, loads)
+    }
+
+    @Test
+    fun theFormStateNeverPrintsCustomerData() = runTest {
+        val model = viewModel()
+        model.onNameChange("Typed Customer S.A.")
+        model.onEmailChange("customer@example.com")
+
+        assertEquals("CustomerFormUiState(redacted)", model.uiState.value.toString())
     }
 }
