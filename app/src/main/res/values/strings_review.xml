@@ -1,0 +1,103 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
+    <!--
+        Revisar factura (UI-SPEC S2) and the document screen (S3). Spanish (Ecuador), "usted" register. Every action
+        is a verb plus its object. Amounts are never written here: each one arrives as an argument already formatted
+        by MoneyFormatter, so the cap and the zero total follow the core guard and not a second copy of the number.
+        SetupStringsTest gates this file: Spanish locale declaration, no blank string, no duplicate name, the three
+        Spanish plural quantities.
+    -->
+
+    <string name="review_title">Revisar factura</string>
+
+    <!-- Summary card -->
+    <string name="review_summary_template">Plantilla: %1$s</string>
+    <string name="review_summary_period">Período: %1$s</string>
+    <string name="review_summary_payment">Forma de pago: %1$s</string>
+    <plurals name="review_summary_credit">
+        <item quantity="one">A %1$d día</item>
+        <item quantity="many">A %1$d días</item>
+        <item quantity="other">A %1$d días</item>
+    </plurals>
+    <string name="review_summary_issue_date">Fecha de emisión: hoy, %1$s. Se pone sola al emitir.</string>
+
+    <!-- Payment method names (plain wording of the eight SRI codes) -->
+    <string name="review_payment_without_financial_system">Efectivo u otro medio fuera de los bancos</string>
+    <string name="review_payment_debt_offset">Compensación de deudas</string>
+    <string name="review_payment_debit_card">Tarjeta de débito</string>
+    <string name="review_payment_electronic_money">Dinero electrónico</string>
+    <string name="review_payment_prepaid_card">Tarjeta prepago</string>
+    <string name="review_payment_credit_card">Tarjeta de crédito</string>
+    <string name="review_payment_other_with_financial_system">Transferencia, depósito u otro medio bancario</string>
+    <string name="review_payment_endorsement">Endoso de títulos</string>
+
+    <!-- Autosave slot -->
+    <string name="review_autosave">Los cambios se guardan solos.</string>
+    <string name="review_autosave_failed">No se pudo guardar el borrador. Lo que escriba ahora puede perderse. Siga escribiendo: la aplicación vuelve a intentarlo con cada cambio.</string>
+
+    <!-- Notices, blocking first -->
+    <string name="review_notice_cap_exceeded">El total pasa de %1$s. A consumidor final no se le puede facturar más de ese monto. Baje el total o cambie el cliente.</string>
+    <string name="review_notice_additional_info_overflow">Esta factura lleva más de los 15 datos adicionales que acepta el SRI. Quite datos adicionales de la plantilla, o la dirección o el teléfono del cliente, y vuelva a esta pantalla.</string>
+    <string name="review_notice_missing_buyer_email">Falta el correo de su cliente. Agréguelo en los datos del cliente y vuelva a esta pantalla.</string>
+    <string name="review_notice_refused_no_lines">La plantilla no tiene líneas para facturar. Agregue una línea en la plantilla y vuelva a esta pantalla.</string>
+    <string name="review_notice_refused_negative_quantity">Hay una cantidad por debajo de cero. Corríjala para poder emitir.</string>
+    <string name="review_notice_refused_negative_price">Una línea de la plantilla tiene un precio por debajo de cero. Corríjala en la plantilla y vuelva a esta pantalla.</string>
+    <string name="review_notice_refused_iva">Una línea de la plantilla no tiene un IVA válido. Elija el IVA en la plantilla y vuelva a esta pantalla.</string>
+    <string name="review_notice_refused_iva_not_computable">Una línea de la plantilla usa un IVA que esta aplicación no puede calcular. Elija otro IVA en la plantilla y vuelva a esta pantalla.</string>
+    <string name="review_notice_consumidor_final">Una factura a consumidor final no se puede anular ni corregir con una nota de crédito.</string>
+    <plurals name="review_notice_unknown_tokens">
+        <item quantity="one">En la plantilla hay un dato que no se reconoce: %1$s. Saldrá tal cual en la factura. Corríjalo en la plantilla.</item>
+        <item quantity="many">En la plantilla hay datos que no se reconocen: %1$s. Saldrán tal cual en la factura. Corríjalos en la plantilla.</item>
+        <item quantity="other">En la plantilla hay datos que no se reconocen: %1$s. Saldrán tal cual en la factura. Corríjalos en la plantilla.</item>
+    </plurals>
+    <plurals name="review_notice_unknown_tokens_more">
+        <item quantity="one">En la plantilla hay un dato que no se reconoce: %1$s y %2$d más. Saldrá tal cual en la factura. Corríjalo en la plantilla.</item>
+        <item quantity="many">En la plantilla hay datos que no se reconocen: %1$s y %2$d más. Saldrán tal cual en la factura. Corríjalos en la plantilla.</item>
+        <item quantity="other">En la plantilla hay datos que no se reconocen: %1$s y %2$d más. Saldrán tal cual en la factura. Corríjalos en la plantilla.</item>
+    </plurals>
+    <plurals name="review_notice_zero_quantities">
+        <item quantity="one">Hay %1$d línea con cantidad cero.</item>
+        <item quantity="many">Hay %1$d líneas con cantidad cero.</item>
+        <item quantity="other">Hay %1$d líneas con cantidad cero.</item>
+    </plurals>
+    <string name="review_notice_zero_total">El total de la factura es %1$s.</string>
+    <string name="review_notice_carried_quantities">Las cantidades vienen de su última factura de esta plantilla. Revíselas antes de emitir.</string>
+    <string name="review_notice_carried_total">El total viene de su última factura de esta plantilla. Revíselo antes de emitir.</string>
+
+    <!-- Fields -->
+    <string name="review_heading_quantities">Cantidades</string>
+    <string name="review_total_label">Total a facturar</string>
+    <string name="review_line_code">Código %1$s</string>
+    <string name="review_line_price_rated">%1$s c/u - IVA %2$s%%</string>
+    <string name="review_line_price_other">%1$s c/u - %2$s</string>
+    <string name="review_line_quantity">Cantidad</string>
+    <string name="review_line_subtotal">Subtotal %1$s</string>
+    <string name="review_line_carried">Igual que en %1$s</string>
+    <string name="review_lump_sum_field">Total sin IVA</string>
+
+    <!-- Totals card, one row per tax group -->
+    <string name="review_totals_subtotal_rated">Subtotal IVA %1$s%%</string>
+    <string name="review_totals_tax_rated">IVA %1$s%%</string>
+    <string name="review_totals_subtotal_not_subject">Subtotal sin objeto de IVA</string>
+    <string name="review_totals_subtotal_exempt">Subtotal exento de IVA</string>
+    <string name="review_totals_subtotal_unavailable">Subtotal con IVA no disponible</string>
+    <string name="review_totals_unavailable">No se pudo calcular el total. Revise el aviso de arriba.</string>
+
+    <!-- Actions -->
+    <string name="review_emitir_action">Emitir factura</string>
+    <string name="review_emitir_pending">Emitir estará disponible pronto.</string>
+    <string name="review_emitir_missing_total">Falta escribir el total.</string>
+    <plurals name="review_emitir_missing_quantities">
+        <item quantity="one">Falta escribir la cantidad de %1$d línea.</item>
+        <item quantity="many">Falta escribir la cantidad de %1$d líneas.</item>
+        <item quantity="other">Falta escribir la cantidad de %1$d líneas.</item>
+    </plurals>
+    <string name="review_emitir_blocked">Corrija primero el aviso de arriba que impide emitir.</string>
+    <string name="review_discard_action">Descartar borrador</string>
+
+    <!-- Why a commit did not happen (the exhaustive CommitError mapping) -->
+    <string name="review_commit_error_not_ready">Para emitir falta completar la configuración. Ábrala con el botón de configuración.</string>
+    <string name="review_commit_error_draft_not_found">Este borrador ya no existe. Vuelva a la lista de facturas.</string>
+    <string name="review_commit_error_draft_incomplete">Falta escribir alguna cantidad o el total.</string>
+    <string name="review_commit_error_cap_exceeded">El total pasa del máximo que se puede facturar a consumidor final. Baje el total o cambie el cliente.</string>
+    <string name="review_commit_error_mapping_failed">La factura no se pudo preparar. Revise la plantilla y los datos del cliente.</string>
+</resources>
