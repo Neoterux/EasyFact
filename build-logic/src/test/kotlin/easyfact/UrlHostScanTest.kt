@@ -90,6 +90,13 @@ class UrlHostScanTest {
     }
 
     @Test
+    fun sriTaxpayerLookupHostIsAllowed() {
+        val lookup = "https://srienlinea.sri.gob.ec/sri-catastro-sujeto-servicio-internet/rest/"
+
+        assertEquals(emptyList<String>(), scan(lookup))
+    }
+
+    @Test
     fun sriProductionHostIsStillReported() {
         // A literal is fine here: this is build-logic test source, not shipping source.
         val production = "cel.sri.gob.ec"

@@ -18,7 +18,10 @@
 package com.neoterux.easyfact
 
 import com.neoterux.easyfact.core.di.NetworkModule
+import com.neoterux.easyfact.data.remote.LookupFailure
+import com.neoterux.easyfact.data.remote.LookupResult
 import com.neoterux.easyfact.data.remote.ProbeFailure
+import com.neoterux.easyfact.data.remote.RucLookup
 import com.neoterux.easyfact.data.remote.ServerTimeResult
 import com.neoterux.easyfact.data.remote.ServerTimeSource
 import dagger.Module
@@ -33,7 +36,9 @@ import javax.inject.Singleton
  *
  * Why it exists: no test may contact the SRI, with real or synthetic data. The setup hub measures the device
  * clock when it opens, and on the production graph that is one HEAD request to an SRI host. Here the source
- * answers from memory and never opens a socket, so the rule holds by construction on every device run.
+ * answers from memory and never opens a socket, so the rule holds by construction on every device run. The
+ * taxpayer lookup is replaced the same way: no device test may reach the SRI lookup either, so it answers
+ * offline.
  */
 @Module
 @TestInstallIn(components = [SingletonComponent::class], replaces = [NetworkModule::class])
@@ -42,9 +47,18 @@ object FakeNetworkModule {
     @Provides
     @Singleton
     fun serverTimeSource(): ServerTimeSource = NoNetworkServerTimeSource
+
+    @Provides
+    @Singleton
+    fun rucLookup(): RucLookup = NoNetworkRucLookup
 }
 
 /** A clock source that reports no reading and performs no I/O. */
 internal object NoNetworkServerTimeSource : ServerTimeSource {
     override suspend fun measure(url: URL): ServerTimeResult = ServerTimeResult.Unavailable(ProbeFailure.OFFLINE)
+}
+
+/** A taxpayer lookup that always reports no connection and performs no I/O. */
+internal object NoNetworkRucLookup : RucLookup {
+    override suspend fun lookup(ruc: String): LookupResult = LookupResult.Failed(LookupFailure.OFFLINE)
 }

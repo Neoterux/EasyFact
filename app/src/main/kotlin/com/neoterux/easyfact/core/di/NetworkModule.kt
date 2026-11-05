@@ -17,7 +17,9 @@
 
 package com.neoterux.easyfact.core.di
 
+import com.neoterux.easyfact.data.remote.HttpRucLookup
 import com.neoterux.easyfact.data.remote.HttpServerClock
+import com.neoterux.easyfact.data.remote.RucLookup
 import com.neoterux.easyfact.data.remote.ServerTimeSource
 import dagger.Binds
 import dagger.Module
@@ -31,4 +33,7 @@ abstract class NetworkModule {
 
     @Binds
     abstract fun serverTimeSource(impl: HttpServerClock): ServerTimeSource
+
+    @Binds
+    abstract fun rucLookup(impl: HttpRucLookup): RucLookup
 }

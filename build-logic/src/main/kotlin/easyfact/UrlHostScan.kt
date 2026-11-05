@@ -40,7 +40,7 @@ object UrlHostScan {
      * - the SRI test host joined with the Phase 4 device-clock probe (D-05); the production host joins
      *   only with the Phase 8 production sign-off (SETUP-17), never before, and a test case proves the
      *   scan still reports it;
-     * - the taxpayer-lookup host, when the lookup client lands;
+     * - the taxpayer-lookup host landed with the Phase 5 lookup client (D-16);
      * - `api.github.com` when the in-app updater lands;
      * - the XML namespace hosts that the signer's own output emits, when the signer lands.
      */
@@ -63,6 +63,10 @@ object UrlHostScan {
         // Date header) in Phase 4, and by the SRI client in Phase 6. The production host is deliberately
         // absent until the Phase 8 sign-off.
         "celcer.sri.gob.ec",
+        // The SRI public taxpayer lookup host (the undocumented endpoint of AGENTS.md section 6.1): reached
+        // only from the customer form, by one GET after the typed RUC passed the local 13-digit check digit
+        // (D-16, Phase 5). It is a convenience; the app is fully usable when it is unreachable.
+        "srienlinea.sri.gob.ec",
     )
 
     /**

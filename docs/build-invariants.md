@@ -428,9 +428,11 @@ permission and appears nowhere in the manifest.
 
 **What it enforces.** Every `http` or `https` host that appears as a string in
 the release APK's dex files is on the reviewed host list. Since Phase 4 the list holds
-the SRI **test** host (`celcer.sri.gob.ec`), reached by the hub's device-clock check, and no production
-host: the production host joins only with the Phase 8 sign-off (SETUP-17), and a unit test proves the scan
-still reports it. The other additions are documentation or identifier strings inside libraries, never requested:
+the SRI **test** host (`celcer.sri.gob.ec`), reached by the hub's device-clock check, and, since Phase 5, the SRI
+public taxpayer-lookup host (`srienlinea.sri.gob.ec`), reached only from the customer form by one GET after the typed
+RUC passed the local check digit (the lookup is a convenience, AGENTS.md section 6.1, and the host is on the list
+because the lookup client carries it as one string literal). Neither is the production invoicing host: that host joins
+only with the Phase 8 sign-off (SETUP-17), and a unit test proves the scan still reports it. The other additions are documentation or identifier strings inside libraries, never requested:
 `goo.gle` (Compose feedback link), `issuetracker.google.com` (Room), `youtrack.jetbrains.com` (Kotlin reflection)
 and `schemas.android.com` (the Android XML namespace URI AndroidX compares attributes against), each with its reason in
 `UrlHostScan.kt`. Measured on the Phase 4 release at the end of plan 04-15 (2026-11-04), the scan printed exactly these
@@ -968,7 +970,7 @@ happens.
 
 | You are adding | It fails | Add it to |
 | --- | --- | --- |
-| a library from a new group | `verifyDependencyPolicy` (`NOT ALLOWLISTED`) | `DependencyPolicy.APP_ALLOWED`, after the dependency review |
+| a library from a new group | `verifyDependencyPolicy` (`NOT ALLOWLISTED`) | `DependencyPolicy.APP_ALLOWED`, after the dependency review. A library from an already-allowed group needs no list entry, only the catalog line and the same review: `org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0` joined the shipping classpath under the existing `org.jetbrains` allowance after owner review of the coordinate (Phase 5, D-28; same version ref as `kotlinx-serialization-core`) |
 | a permission | `verify<Variant>ManifestPolicy` | `ManifestPolicy.PERMISSIONS`, with a comment saying why |
 | an exported component | `verify<Variant>ManifestPolicy` | `ManifestPolicy.EXPORTED_COMPONENTS`, with a comment saying why |
 | a service | `verify<Variant>ManifestPolicy` | `ManifestPolicy.SERVICES`, and prefer not to |
