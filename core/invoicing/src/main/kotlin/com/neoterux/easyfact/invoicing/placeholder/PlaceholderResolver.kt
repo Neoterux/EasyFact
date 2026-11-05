@@ -20,13 +20,25 @@ package com.neoterux.easyfact.invoicing.placeholder
 import com.neoterux.easyfact.invoicing.result.Computed
 import com.neoterux.easyfact.invoicing.result.EngineWarning
 import java.time.LocalDate
+import java.time.YearMonth
 import java.util.Locale
 
 /**
  * The period an invoice bills for (D-35). Tokens resolve against [start], never against an issue date:
  * the issue date is always today (ISSUE-04) and has no business in a description.
+ *
+ * A billing period is always a calendar month (D-01), and app code builds one only through [ofMonth], so
+ * the draft key, the duplicate guard and the worklist can all be stored per year-month. The constructor
+ * stays public because engine tests build arbitrary spans with it.
  */
-data class BillingPeriod(val start: LocalDate, val end: LocalDate)
+data class BillingPeriod(val start: LocalDate, val end: LocalDate) {
+
+    companion object {
+
+        /** The calendar month [month]: day 1 through the month's last day, leap years included. */
+        fun ofMonth(month: YearMonth): BillingPeriod = BillingPeriod(month.atDay(1), month.atEndOfMonth())
+    }
+}
 
 /**
  * What a pattern may refer to besides the period: the customer the invoice is for (D-36).
