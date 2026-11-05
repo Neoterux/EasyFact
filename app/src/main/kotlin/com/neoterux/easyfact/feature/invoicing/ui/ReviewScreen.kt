@@ -91,10 +91,11 @@ data class ReviewActions(
     val onDiscardDismissed: () -> Unit,
     val onConfirmZero: () -> Unit,
     val onDismissZero: () -> Unit,
+    val onRetryLoad: () -> Unit,
 ) {
     companion object {
         /** Every action does nothing, for previews. */
-        val None = ReviewActions({}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {})
+        val None = ReviewActions({}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {})
     }
 }
 
@@ -133,6 +134,7 @@ fun ReviewRoute(
             onDiscardDismissed = viewModel::onDiscardDismissed,
             onConfirmZero = viewModel::onConfirmZero,
             onDismissZero = viewModel::onDismissZero,
+            onRetryLoad = viewModel::onRetryLoad,
         ),
     )
 }
@@ -147,7 +149,11 @@ fun ReviewRoute(
 fun ReviewScreen(state: ReviewUiState, actions: ReviewActions) {
     val model = state.model
     EasyFactScreen(title = stringResource(R.string.review_title), onBack = actions.onBack, scrollable = true) {
-        if (!state.loading && model != null) ReviewBody(state, model, actions)
+        if (state.loadFailed) {
+            ReviewLoadFailed(onRetry = actions.onRetryLoad)
+        } else if (!state.loading && model != null) {
+            ReviewBody(state, model, actions)
+        }
     }
     if (state.showZeroDialog && model != null) {
         ZeroValuesDialog(
@@ -159,6 +165,17 @@ fun ReviewScreen(state: ReviewUiState, actions: ReviewActions) {
     }
     if (state.showDiscardDialog) {
         DiscardDraftDialog(onKeep = actions.onDiscardDismissed, onDiscard = actions.onDiscardConfirmed)
+    }
+}
+
+/** The read failed (UI-SPEC S2, G-05-5): a plain-language blocking notice, and the one action that tries again. */
+@Composable
+private fun ReviewLoadFailed(onRetry: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Notice(tone = NoticeTone.BLOCKING, text = stringResource(R.string.review_load_failed))
+        Button(onClick = onRetry, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.review_load_retry))
+        }
     }
 }
 
@@ -665,3 +682,8 @@ private fun ReviewDiscardDialogOpenPreview() = PreviewHost(
 @EasyFactPreviews
 @Composable
 private fun ReviewLoadingPreview() = PreviewHost(ReviewUiState(issueDate = PREVIEW_DATE))
+
+@EasyFactPreviews
+@Composable
+private fun ReviewLoadFailedPreview() =
+    PreviewHost(ReviewUiState(issueDate = PREVIEW_DATE, loading = false, loadFailed = true))

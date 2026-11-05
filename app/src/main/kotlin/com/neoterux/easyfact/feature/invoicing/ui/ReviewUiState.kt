@@ -54,8 +54,8 @@ sealed interface EmitirState {
  * Everything the review screen shows (UI-SPEC S2).
  *
  * [fieldText] is the text of each quantity field by template line id, as typed or, for a field the user has not
- * touched, as stored; [lumpSumText] is the same for a lump-sum total. [model] is `null` while [loading] and once the
- * draft is [gone]. [issueDate] is shown as text only: the real date is taken at issue (ISSUE-04).
+ * touched, as stored; [lumpSumText] is the same for a lump-sum total. [model] is `null` while [loading], after a read
+ * failure ([loadFailed]) and once the draft is [gone]. [issueDate] is shown as text only: the real date is taken at issue (ISSUE-04).
  * [autosaveFailed] and [discardFailed] drive the two inline notices of the autosave slot. [committing] is `true`
  * while a commit is in flight, so the screen can disable the button and a second press cannot start another.
  *
@@ -75,6 +75,7 @@ data class ReviewUiState(
     val commitError: CommitError? = null,
     val committing: Boolean = false,
     val gone: Boolean = false,
+    val loadFailed: Boolean = false,
 ) {
     override fun toString(): String = "ReviewUiState(redacted)"
 }

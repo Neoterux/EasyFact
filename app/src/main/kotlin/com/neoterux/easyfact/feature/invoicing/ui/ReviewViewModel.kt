@@ -54,6 +54,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -87,6 +88,11 @@ import kotlinx.coroutines.withContext
  * button is [EmitirState.Unavailable]. Even with one, the commit is called only after the queued writes have been
  * stored, because the implementation re-reads the draft and an unsaved edit would otherwise be issued stale. A draft
  * with a typed zero asks for the zero-values confirmation first.
+ *
+ * **Read failures.** When reading the draft, its template or its customer fails, the source becomes [Source.Failed]:
+ * the screen leaves its loading state and shows a blocking notice with a retry button. A failure is not a vanished
+ * draft, so it never sends [ReviewEvent.Back]. [onRetryLoad] restarts the read, only from that state and only on a
+ * tap (never on a timer). What the user typed, and the queue of writes, are left alone, so a retry shows it again.
  *
  * The primary constructor takes plain flows and functions so a test can drive it; Hilt uses the assisted one.
  */
@@ -143,6 +149,7 @@ class ReviewViewModel internal constructor(
     private sealed interface Source {
         data object Loading : Source
         data object Gone : Source
+        data object Failed : Source
         class Ready(val snapshot: DraftSnapshot, val template: Template, val customer: Customer) : Source
     }
 
@@ -163,6 +170,9 @@ class ReviewViewModel internal constructor(
     }
 
     private val source = MutableStateFlow<Source>(Source.Loading)
+
+    // Declared above the init block, which assigns it: a declaration below would be re-initialised to null after init.
+    private var observeJob: Job? = null
     private val typedFields = MutableStateFlow<Map<Long, String>>(emptyMap())
     private val typedLumpSum = MutableStateFlow<String?>(null)
     private val flags = MutableStateFlow(Flags())
@@ -423,7 +433,19 @@ class ReviewViewModel internal constructor(
             throw cancelled
         } catch (failure: Throwable) {
             logger.error(TAG, OBSERVE_FAILED, failure)
+            // Not onDraftGone(): a read failure is not a vanished draft, and the screen must not leave.
+            source.value = Source.Failed
         }
+    }
+
+    /**
+     * **Cargar la factura de nuevo** was pressed. Restarts the read, and only from the failed state: a tap in any
+     * other state, or a second tap before the new read has failed again, does nothing. Typed values are kept (D-09).
+     */
+    fun onRetryLoad() {
+        if (!source.compareAndSet(Source.Failed, Source.Loading)) return
+        observeJob?.cancel()
+        observeJob = viewModelScope.launch { observeDraftSource() }
     }
 
     // --- Deriving the state --------------------------------------------------------------------------------------
@@ -444,6 +466,7 @@ class ReviewViewModel internal constructor(
         return when (src) {
             Source.Loading -> base.copy(emitir = emitirFor(null))
             Source.Gone -> base.copy(loading = false, gone = true, emitir = emitirFor(null))
+            Source.Failed -> base.copy(loading = false, loadFailed = true, emitir = emitirFor(null))
             is Source.Ready -> {
                 val effective = overlay(src.snapshot, fields, lump)
                 val model = DraftResolver.resolve(effective, src.template, src.customer)
@@ -500,7 +523,7 @@ class ReviewViewModel internal constructor(
     // The collection may start (and finish) inside this constructor on an immediate dispatcher, so every property
     // above must be initialised first: keep this block last.
     init {
-        viewModelScope.launch { observeDraftSource() }
+        observeJob = viewModelScope.launch { observeDraftSource() }
     }
 
     private companion object {

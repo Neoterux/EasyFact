@@ -121,4 +121,6 @@
     <string name="review_document_issue_another">Emitir otra factura de este mes</string>
     <string name="review_document_not_found">Esta factura ya no existe. Vuelva a la lista de facturas.</string>
     <string name="review_document_load_failed">No se pudo cargar la información. Salga de esta pantalla y vuelva a entrar. Si sigue igual, cierre la aplicación y ábrala otra vez.</string>
+    <string name="review_load_failed">No se pudo cargar la factura. Inténtelo de nuevo. Si sigue igual, cierre la aplicación y ábrala otra vez.</string>
+    <string name="review_load_retry">Cargar la factura de nuevo</string>
 </resources>

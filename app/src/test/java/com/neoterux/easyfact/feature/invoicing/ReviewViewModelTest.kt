@@ -53,6 +53,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -112,6 +113,9 @@ class ReviewViewModelTest {
 
         @Volatile var failWrites = false
 
+        /** While set, every value the observed template flow emits is replaced by a read failure. */
+        @Volatile var failReads = false
+
         @Volatile var writeGate: CompletableDeferred<Unit>? = null
 
         @Volatile var commitGate: CompletableDeferred<Unit>? = null
@@ -137,7 +141,9 @@ class ReviewViewModelTest {
                 target = ReviewTarget(ReviewFixtures.TEMPLATE_ID, "2026-10"),
                 findDraft = { _, _ -> draft.value?.id },
                 observeDraft = { draft },
-                observeTemplate = { templateFlow },
+                observeTemplate = {
+                    templateFlow.onEach { if (failReads) throw IllegalStateException("synthetic storage failure") }
+                },
                 observeCustomer = { customerFlow },
                 saveQuantity = { _, lineId, quantity ->
                     writeGate?.await()
@@ -238,6 +244,35 @@ class ReviewViewModelTest {
         rig.draft.value = null
 
         assertEquals(listOf<ReviewEvent>(ReviewEvent.Back), rig.events.toList())
+    }
+
+    // --- Read failures -------------------------------------------------------------------------------------------
+
+    @Test
+    fun tracer_aDraftReadThatThrowsShowsTheFailureAndTheRetryReloadsIt() {
+        val rig = Rig(initial = snapshot(quantities = mapOf(1L to "3", 2L to "2.5")))
+        rig.failReads = true
+        val model = rig.viewModel()
+        val failed = model.uiState.value
+
+        assertFalse(failed.loading)
+        assertTrue(failed.loadFailed)
+        assertFalse(failed.gone)
+        assertEquals(null, failed.model)
+        assertFalse(failed.emitir == EmitirState.Enabled)
+        assertEquals(emptyList<ReviewEvent>(), rig.events.toList())
+        assertTrue(rig.logged.any { it.contains("review draft observation failed") })
+        assertTrue(rig.logged.none { it.contains(ReviewFixtures.CUSTOMER_NAME) })
+
+        rig.failReads = false
+        model.onRetryLoad()
+        val recovered = model.uiState.value
+
+        assertFalse(recovered.loading)
+        assertFalse(recovered.loadFailed)
+        assertEquals(listOf("2610", "2610-B"), recovered.model?.lines?.map { it.code })
+        assertEquals(mapOf(1L to "3", 2L to "2,5"), recovered.fieldText)
+        assertEquals(emptyList<ReviewEvent>(), rig.events.toList())
     }
 
     // --- Typing and autosave -------------------------------------------------------------------------------------
