@@ -1,0 +1,26 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
+    <!--
+        The customer directory and the customer detail (UI-SPEC S4 and S5). Spanish (Ecuador), "usted" register.
+        Every action is a verb plus its object. SetupStringsTest gates this file: Spanish locale declaration, no
+        blank string, no duplicate name, the three Spanish plural quantities. The form's own words live in
+        strings_customer_form.xml.
+    -->
+
+    <!-- S4: the list -->
+    <string name="customers_title">Clientes</string>
+    <string name="customers_add_action">Agregar cliente</string>
+    <string name="customers_consumidor_final_note">Siempre disponible. No se puede archivar.</string>
+    <string name="customers_empty_title">Aún no ha agregado clientes</string>
+    <string name="customers_empty_body">Agregue a quienes factura cada mes. Toque «Agregar cliente».</string>
+    <plurals name="customers_row_summary">
+        <item quantity="one">%1$s %2$s - %3$d plantilla</item>
+        <item quantity="many">%1$s %2$s - %3$d plantillas</item>
+        <item quantity="other">%1$s %2$s - %3$d plantillas</item>
+    </plurals>
+    <string name="customers_row_no_templates">%1$s %2$s - Sin plantillas</string>
+    <string name="customers_row_flag_fraud">Revisar: el SRI marca este RUC</string>
+    <string name="customers_row_flag_status">Revisar: el SRI lo tiene como %1$s</string>
+    <string name="customers_archived_label">Archivado</string>
+    <string name="customers_show_archived">Mostrar archivados (%1$d)</string>
+    <string name="customers_load_failed">No se pudo cargar la información. Salga de esta pantalla y vuelva a entrar. Si sigue igual, cierre la aplicación y ábrala otra vez.</string>
+</resources>
