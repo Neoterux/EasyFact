@@ -398,7 +398,7 @@ private fun PreviewText(item: PreviewItem, prefix: String? = null) {
 // --- Previews: synthetic data only, in light, dark and the largest font --------------------------------------
 
 private val PREVIEW_CHOICES = listOf(
-    CustomerChoice(1, "CONSUMIDOR FINAL", "9999999999999", builtIn = true),
+    CustomerChoice(1, "CONSUMIDOR FINAL", "9".repeat(13), builtIn = true),
     CustomerChoice(2, "Alfa Test S.A.", "9999999999001", builtIn = false),
     CustomerChoice(3, "Test Customer S.A.", "9999999999001", builtIn = false),
     CustomerChoice(
