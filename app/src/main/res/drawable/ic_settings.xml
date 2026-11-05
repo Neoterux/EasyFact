@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hand-drawn for this app; no icon pack is used (the project is GPLv3). Tinted by the content colour. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@android:color/white"
+        android:fillType="evenOdd"
+        android:pathData="M10.44,2.12L13.56,2.12L14.27,4.33L15.82,4.97L17.88,3.91L20.09,6.12L19.03,8.18L19.67,9.73L21.88,10.44L21.88,13.56L19.67,14.27L19.03,15.82L20.09,17.88L17.88,20.09L15.82,19.03L14.27,19.67L13.56,21.88L10.44,21.88L9.73,19.67L8.18,19.03L6.12,20.09L3.91,17.88L4.97,15.82L4.33,14.27L2.12,13.56L2.12,10.44L4.33,9.73L4.97,8.18L3.91,6.12L6.12,3.91L8.18,4.97L9.73,4.33ZM12,8.5A3.5,3.5 0 1,1 12,15.5A3.5,3.5 0 1,1 12,8.5Z" />
+</vector>

@@ -1,0 +1,15 @@
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="es">
+    <!--
+        Shared screen-frame strings (Phase 5): the three tab labels, the settings action and the leave-unsaved
+        dialog. Spanish (Ecuador), "usted" register. The copy follows 05-UI-SPEC; SetupStringsTest gates this
+        file. The month switcher, the worklist states and the IVA words live in strings_shared_ui.xml.
+    -->
+
+    <!-- Top-level tabs -->
+    <string name="shared_tab_invoices">Facturas</string>
+    <string name="shared_tab_customers">Clientes</string>
+    <string name="shared_tab_templates">Plantillas</string>
+
+    <!-- Top bar action on every tab (opens the Setup hub) -->
+    <string name="shared_settings">Configuración</string>
+</resources>
