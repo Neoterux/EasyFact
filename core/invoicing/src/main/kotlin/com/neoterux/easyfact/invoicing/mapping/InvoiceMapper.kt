@@ -125,11 +125,12 @@ object InvoiceMapper {
     private const val SEQUENTIAL_DIGITS = 9
     private val ZERO_AMOUNT: BigDecimal = BigDecimal.ZERO.setScale(2)
 
-    // The names of the four fixed `infoAdicional` entries (D-18, D-19): document content.
-    private const val EMAIL_FIELD = "Email"
-    private const val ADDRESS_FIELD = "Dirección"
-    private const val PHONE_FIELD = "Teléfono"
-    private const val PROVIDER_RUC_FIELD = "RUC Proveedor"
+    // The names of the four fixed `infoAdicional` entries (D-18, D-19): document content. They live in
+    // [AdditionalInfoNames], so the reserved list the app checks user fields against cannot drift from them.
+    private const val EMAIL_FIELD = AdditionalInfoNames.EMAIL
+    private const val ADDRESS_FIELD = AdditionalInfoNames.ADDRESS
+    private const val PHONE_FIELD = AdditionalInfoNames.PHONE
+    private const val PROVIDER_RUC_FIELD = AdditionalInfoNames.PROVIDER_RUC
 
     // The SRI element or attribute names handed to the sanitiser as the `field` of a refusal.
     private const val RAZON_SOCIAL = "razonSocial"
@@ -149,7 +150,7 @@ object InvoiceMapper {
      * The schema's repeat cap for `campoAdicional`, read from the writer's facet table. `null` would mean the
      * facet has no cap, in which case only the writer's own check applies.
      */
-    private val ADDITIONAL_FIELD_CAP: Int? = FieldLimits.facet(FieldLimits.ADDITIONAL_FIELD)?.maxOccurs
+    internal val ADDITIONAL_FIELD_CAP: Int? = FieldLimits.facet(FieldLimits.ADDITIONAL_FIELD)?.maxOccurs
 
     /** Every text of the request once cleaned, so that the mapping below reads one consistent set. */
     private class CleanText(
