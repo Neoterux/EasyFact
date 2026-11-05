@@ -88,7 +88,8 @@ sealed interface RowDetail {
 }
 
 /**
- * One worklist row (D-03: one per listed template, never one per customer).
+ * One worklist row (D-03: one per listed template, never one per customer), for the billing [month] it was derived
+ * for, so a tap can name the template and the period without the screen carrying the month beside every row.
  *
  * [documentId] is the committed document the row opens, and only for the committed states (Needs attention, In
  * progress, Authorized); it is `null` for Due, Draft and Skipped. [draftId] is the live draft of the month when one
@@ -99,6 +100,7 @@ sealed interface RowDetail {
  */
 data class WorklistRow(
     val template: WorklistTemplate,
+    val month: YearMonth,
     val state: WorklistState,
     val detail: RowDetail,
     val documentId: Long?,
@@ -255,6 +257,7 @@ private fun rowOf(
     }
     return WorklistRow(
         template = template,
+        month = month,
         state = state,
         detail = detail,
         documentId = documentId,
