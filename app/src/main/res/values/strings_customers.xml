@@ -23,4 +23,36 @@
     <string name="customers_archived_label">Archivado</string>
     <string name="customers_show_archived">Mostrar archivados (%1$d)</string>
     <string name="customers_load_failed">No se pudo cargar la información. Salga de esta pantalla y vuelva a entrar. Si sigue igual, cierre la aplicación y ábrala otra vez.</string>
+    <!-- S5: the customer detail -->
+    <string name="customers_detail_title">Cliente</string>
+    <string name="customers_detail_label_billing_email">Correo para facturas</string>
+    <string name="customers_detail_label_extra_emails">Otros correos</string>
+    <string name="customers_detail_label_address">Dirección</string>
+    <string name="customers_detail_label_phone">Teléfono</string>
+    <string name="customers_detail_label_notes">Notas</string>
+    <string name="customers_detail_lookup_checked">Consultado en el SRI el %1$s</string>
+    <plurals name="customers_detail_archive_blocked">
+        <item quantity="one">No se puede archivar todavía: tiene %1$d factura sin terminar. Termínela o descarte el borrador.</item>
+        <item quantity="many">No se puede archivar todavía: tiene %1$d facturas sin terminar. Termínelas o descarte los borradores.</item>
+        <item quantity="other">No se puede archivar todavía: tiene %1$d facturas sin terminar. Termínelas o descarte los borradores.</item>
+    </plurals>
+    <string name="customers_detail_templates_heading">Plantillas</string>
+    <string name="customers_detail_templates_empty">Este cliente aún no tiene plantillas.</string>
+    <plurals name="customers_detail_template_itemised">
+        <item quantity="one">Varias líneas - %1$d línea</item>
+        <item quantity="many">Varias líneas - %1$d líneas</item>
+        <item quantity="other">Varias líneas - %1$d líneas</item>
+    </plurals>
+    <string name="customers_detail_template_lump_sum">Un solo total</string>
+    <string name="customers_detail_add_template">Agregar plantilla</string>
+    <string name="customers_detail_edit">Editar datos del cliente</string>
+    <string name="customers_detail_archive_action">Archivar cliente</string>
+    <string name="customers_detail_restore_action">Restaurar cliente</string>
+    <string name="customers_detail_archive_failed">No se pudo archivar al cliente. Inténtelo de nuevo.</string>
+    <string name="customers_detail_restore_failed">No se pudo restaurar al cliente. Inténtelo de nuevo.</string>
+
+    <!-- Archive dialog (D-21) -->
+    <string name="customers_archive_dialog_title">¿Archivar a %1$s?</string>
+    <string name="customers_archive_dialog_body">Seguirá en la lista de %1$s. Desde %2$s dejará de aparecer y sus plantillas no se usarán. Las facturas ya emitidas no cambian. Puede restaurarlo cuando quiera.</string>
+    <string name="customers_archive_dialog_keep">Conservar cliente</string>
 </resources>
