@@ -435,9 +435,9 @@ because the lookup client carries it as one string literal). Neither is the prod
 only with the Phase 8 sign-off (SETUP-17), and a unit test proves the scan still reports it. The other additions are documentation or identifier strings inside libraries, never requested:
 `goo.gle` (Compose feedback link), `issuetracker.google.com` (Room), `youtrack.jetbrains.com` (Kotlin reflection)
 and `schemas.android.com` (the Android XML namespace URI AndroidX compares attributes against), each with its reason in
-`UrlHostScan.kt`. Measured on the Phase 4 release at the end of plan 04-15 (2026-11-04), the scan printed exactly these
-five hosts: `celcer.sri.gob.ec, goo.gle, issuetracker.google.com, schemas.android.com, youtrack.jetbrains.com`, and no
-production host. The task prints the
+`UrlHostScan.kt`. Measured on the Phase 5 release at the end of plan 05-19 (2026-11-05), the scan printed exactly these
+six hosts: `celcer.sri.gob.ec, goo.gle, issuetracker.google.com, schemas.android.com, srienlinea.sri.gob.ec,
+youtrack.jetbrains.com`, and no production host (the only change from the Phase 4 measurement is the lookup host). The task prints the
 host set it found and the residual-gap statement on every run, success or
 failure, and fails if it read no dex file at all, or if the APK listing is
 unreadable or names no APK. The host-list failure was observed in a canary drill
