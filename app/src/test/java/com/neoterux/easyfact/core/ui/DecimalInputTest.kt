@@ -19,8 +19,10 @@ package com.neoterux.easyfact.core.ui
 
 import java.math.BigDecimal
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -43,15 +45,16 @@ class DecimalInputTest {
     }
 
     @Test
-    fun filterKeepsTheFirstSeparatorAndDropsLaterOnes() {
-        assertEquals("1.23", DecimalInput.filter("1.234,5"))
-        assertEquals("1,23", DecimalInput.filter("1,2,3"))
+    fun filterKeepsEveryDigitAndSeparatorInOrder() {
+        assertEquals("1.234,50", DecimalInput.filter("\$1.234,50"))
+        assertEquals("1.234,5", DecimalInput.filter("1.234,5"))
+        assertEquals("1,2,3", DecimalInput.filter("1,2,3"))
     }
 
     @Test
-    fun filterCapsTheDecimalsAtTwo() {
-        assertEquals("12,34", DecimalInput.filter("12,345"))
-        assertEquals("0.99", DecimalInput.filter("0.999"))
+    fun filterNeverCutsAThirdDecimal() {
+        assertEquals("12,345", DecimalInput.filter("12,345"))
+        assertEquals("0.999", DecimalInput.filter("0.999"))
     }
 
     @Test
@@ -67,7 +70,7 @@ class DecimalInputTest {
 
     @Test
     fun filterIsIdempotent() {
-        for (raw in listOf("1.234,5", "-3", "12,345", "1,2,3", "abc7", "", "12,")) {
+        for (raw in listOf("1.234,5", "1.234,50", "-3", "12,345", "1,2,3", "abc7", "", "12,")) {
             val once = DecimalInput.filter(raw)
             assertEquals(once, DecimalInput.filter(once))
         }
@@ -107,6 +110,83 @@ class DecimalInputTest {
 
         assertNotNull(parsed)
         assertEquals(0, BigDecimal("3").compareTo(parsed))
+    }
+
+    @Test
+    fun parseReadsGroupedInputInEitherConvention() {
+        val expected = BigDecimal("1234.50")
+
+        assertEquals(expected, DecimalInput.parse("1.234,50"))
+        assertEquals(expected, DecimalInput.parse("\$1.234,50"))
+        assertEquals(expected, DecimalInput.parse("1,234.50"))
+    }
+
+    @Test
+    fun parseReadsSeveralGroups() {
+        assertEquals(0, BigDecimal("1234567.89").compareTo(DecimalInput.parse("1.234.567,89")))
+        assertEquals(0, BigDecimal("1234567").compareTo(DecimalInput.parse("1.234.567")))
+        assertEquals(0, BigDecimal("1234567").compareTo(DecimalInput.parse("1,234,567")))
+    }
+
+    @Test
+    fun aThirdDecimalIsFlaggedAndHasNoAmountEvenWhenItIsAZero() {
+        for (text in listOf("12,345", "0.999", "1.234", "12,500")) {
+            assertEquals(text, DecimalReading.TooPrecise, DecimalInput.read(text))
+            assertNull(text, DecimalInput.parse(text))
+            assertTrue(text, DecimalInput.isFlagged(text))
+        }
+    }
+
+    @Test
+    fun separatorsThatAreNeitherADecimalPointNorGroupingAreFlaggedNeverGuessed() {
+        for (text in listOf("1,2,3", "12.34,5", "1.234,5,6")) {
+            assertEquals(text, DecimalReading.Malformed, DecimalInput.read(text))
+            assertNull(text, DecimalInput.parse(text))
+            assertTrue(text, DecimalInput.isFlagged(text))
+        }
+    }
+
+    @Test
+    fun emptyAndATrailingSeparatorAreTypingStatesNotFlags() {
+        assertEquals(DecimalReading.Empty, DecimalInput.read(""))
+        assertEquals(DecimalReading.Empty, DecimalInput.read(","))
+        assertFalse(DecimalInput.isFlagged(""))
+        assertEquals(0, BigDecimal("12").compareTo(DecimalInput.parse("12,")))
+        assertEquals(0, BigDecimal("1234").compareTo(DecimalInput.parse("1.234,")))
+        assertEquals(0, BigDecimal("0.5").compareTo(DecimalInput.parse(",5")))
+        assertFalse(DecimalInput.isFlagged("1.234,"))
+    }
+
+    @Test
+    fun everyKeystrokePrefixOfAGroupedAmountSurvivesTheFilterAndTheLastIsTheWholeAmount() {
+        val typed = "1.234,50"
+
+        for (length in 1..typed.length) {
+            val prefix = typed.substring(0, length)
+            assertEquals(prefix, DecimalInput.filter(prefix))
+        }
+        assertEquals(BigDecimal("1234.50"), DecimalInput.parse(typed))
+    }
+
+    @Test
+    fun anAmountCopiedFromTheScreenReadsBackAsTheSameAmount() {
+        for (amount in listOf("0.5", "12.5", "1234.5", "1234567.89").map(::BigDecimal)) {
+            val shown = MoneyFormatter.format(amount)
+            val parsed = DecimalInput.parse(shown)
+
+            assertNotNull(shown, parsed)
+            assertEquals(shown, 0, amount.compareTo(parsed))
+        }
+    }
+
+    @Test
+    fun aStoredValueIsTooPreciseOnlyWhenItNeedsMoreThanTwoDecimals() {
+        assertTrue(DecimalInput.isTooPrecise(BigDecimal("0.333")))
+        assertTrue(DecimalInput.isTooPrecise(BigDecimal("12.555")))
+        assertFalse(DecimalInput.isTooPrecise(BigDecimal("12.500")))
+        assertFalse(DecimalInput.isTooPrecise(BigDecimal("40.00")))
+        assertFalse(DecimalInput.isTooPrecise(BigDecimal("12.5")))
+        assertFalse(DecimalInput.isTooPrecise(BigDecimal("3")))
     }
 
     @Test

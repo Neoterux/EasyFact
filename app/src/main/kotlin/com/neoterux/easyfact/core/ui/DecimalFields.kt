@@ -38,11 +38,37 @@ import java.text.DecimalFormatSymbols
 import java.util.Locale
 
 /**
+ * What a money or quantity text stands for (see [DecimalInput.read]).
+ *
+ * [Empty] is a typing state, not zero. [TooPrecise] and [Malformed] are texts the app refuses to turn into a number:
+ * the field keeps them as typed and flags them, because guessing would change an invoiced amount without feedback.
+ */
+sealed interface DecimalReading {
+
+    /** The text holds no digit. */
+    data object Empty : DecimalReading
+
+    /** The text is exactly this amount, at the scale it was typed with. */
+    data class Amount(val value: BigDecimal) : DecimalReading
+
+    /** More than [DecimalInput.MAX_DECIMALS] digits sit after the decimal point. */
+    data object TooPrecise : DecimalReading
+
+    /** The separators are neither one decimal point nor well-formed thousands grouping. */
+    data object Malformed : DecimalReading
+}
+
+/**
  * The one lenient decimal rule for every money and quantity field (UI-SPEC Typography, OD-7).
  *
- * A field takes digits and at most one separator, `,` or `.`, followed by at most [MAX_DECIMALS] digits. There is
- * no thousands grouping and no minus sign, so a negative value or a third decimal cannot be typed. Nothing here
- * touches a `Double`: the text goes straight to a [BigDecimal].
+ * Either `,` or `.` can be the decimal point, and the last separator is. Well-formed thousands grouping of the
+ * other kind is accepted, so `1.234,50`, `$1.234,50` and `1,234.50` all read as 1234.50. A text with more than
+ * [MAX_DECIMALS] decimals, or one whose separators cannot be read unambiguously (`12,345`, `1,2,3`), is flagged and
+ * kept as typed: it is never cut and never turned into a number. There is no minus sign, so a negative value cannot
+ * be typed. Nothing here touches a `Double`: the text goes straight to a [BigDecimal].
+ *
+ * The owner's decision of 2026-11-05 (UAT gap G-05-4) supersedes the 05-UI-SPEC sentence that said these fields take
+ * no thousands grouping; OD-7's two-decimal limit is unchanged.
  *
  * The screen's state holds the filtered text, and the ViewModel calls [parse] on submit. The SRI document uses
  * `.` for its decimals; that conversion is the invoicing engine's job, never this object's.
@@ -52,44 +78,113 @@ object DecimalInput {
     /** The SRI's two-decimal rule for money and for the quantities this app issues (OD-7). */
     const val MAX_DECIMALS = 2
 
+    private const val GROUP_SIZE = 3
+
     /**
-     * Keeps the digits of [raw] and its first `,` or `.`; drops every other character and every digit past
-     * [MAX_DECIMALS] after the separator. The separator the user typed is kept as typed, and a trailing one is
-     * kept so the user can keep typing.
+     * Keeps every digit, `,` and `.` of [raw], in their original order, and drops every other character (letters,
+     * `$`, spaces, `-`). It never drops a digit or a separator: a filter that cut a keystroke would turn typing
+     * `1.234,50` into `1.23` and then `1.23,50`, a different amount. Keeping every keystroke makes each
+     * intermediate state either a correct amount or a flagged text.
      */
     fun filter(raw: String): String {
-        val kept = StringBuilder()
-        var separatorSeen = false
-        var decimals = 0
+        val kept = StringBuilder(raw.length)
         for (char in raw) {
-            when {
-                char in '0'..'9' -> {
-                    if (!separatorSeen) {
-                        kept.append(char)
-                    } else if (decimals < MAX_DECIMALS) {
-                        kept.append(char)
-                        decimals++
-                    }
-                }
-                (char == ',' || char == '.') && !separatorSeen -> {
-                    separatorSeen = true
-                    kept.append(char)
-                }
-            }
+            if (char in '0'..'9' || char == ',' || char == '.') kept.append(char)
         }
         return kept.toString()
     }
 
     /**
-     * The amount [text] stands for, or `null` when it holds no digit. Empty is a typing state, not zero: the
-     * caller decides whether a missing value is an error on submit. Either separator is read as the decimal point,
-     * and the typed scale is kept (`12,50` is `12.50`). The text is filtered first, so a sign never survives.
+     * Reads [text] after [filter], in one left-to-right pass with no regular expression:
+     *
+     * 1. No digit is [DecimalReading.Empty].
+     * 2. With both separators present, the decimal point is the kind of the last one and it must occur exactly
+     *    once, otherwise [DecimalReading.Malformed]; the other kind is grouping. With one kind only, a single
+     *    occurrence is the decimal point and several are all grouping.
+     * 3. Grouping must be well formed (first group of 1 to 3 digits, every later group of exactly 3), otherwise
+     *    [DecimalReading.Malformed].
+     * 4. Digits after the decimal point are counted as typed: more than [MAX_DECIMALS] is
+     *    [DecimalReading.TooPrecise], so `12,500` is flagged because in es-EC it can mean twelve thousand five
+     *    hundred. A trailing separator (`12,`) is a typing state and reads as the whole number.
      */
-    fun parse(text: String): BigDecimal? {
+    fun read(text: String): DecimalReading {
         val clean = filter(text)
-        if (clean.none { it in '0'..'9' }) return null
-        return clean.replace(',', '.').toBigDecimalOrNull()
+        if (clean.none { it in '0'..'9' }) return DecimalReading.Empty
+
+        var commas = 0
+        var periods = 0
+        var last = ' '
+        for (char in clean) {
+            if (char == ',') {
+                commas++
+                last = char
+            } else if (char == '.') {
+                periods++
+                last = char
+            }
+        }
+        if (commas == 0 && periods == 0) return DecimalReading.Amount(BigDecimal(clean))
+
+        val decimalPoint: Char?
+        val grouping: Char?
+        if (commas > 0 && periods > 0) {
+            val occurrences = if (last == ',') commas else periods
+            if (occurrences != 1) return DecimalReading.Malformed
+            decimalPoint = last
+            grouping = if (last == ',') '.' else ','
+        } else {
+            val kind = if (commas > 0) ',' else '.'
+            if (commas + periods == 1) {
+                decimalPoint = kind
+                grouping = null
+            } else {
+                decimalPoint = null
+                grouping = kind
+            }
+        }
+
+        val split = if (decimalPoint == null) -1 else clean.indexOf(decimalPoint)
+        val integerPart = if (split < 0) clean else clean.substring(0, split)
+        val fraction = if (split < 0) "" else clean.substring(split + 1)
+
+        if (grouping != null && !isWellGrouped(integerPart, grouping)) return DecimalReading.Malformed
+        if (fraction.length > MAX_DECIMALS) return DecimalReading.TooPrecise
+
+        val integerDigits = if (grouping == null) integerPart else integerPart.replace(grouping.toString(), "")
+        val digits = integerDigits.ifEmpty { "0" }
+        return DecimalReading.Amount(BigDecimal(if (fraction.isEmpty()) digits else "$digits.$fraction"))
     }
+
+    private fun isWellGrouped(integerPart: String, grouping: Char): Boolean {
+        val groups = integerPart.split(grouping)
+        if (groups.first().length !in 1..GROUP_SIZE) return false
+        return groups.drop(1).all { it.length == GROUP_SIZE }
+    }
+
+    /**
+     * The amount [text] stands for, or `null` when it is [DecimalReading.Empty], [DecimalReading.TooPrecise] or
+     * [DecimalReading.Malformed]. Empty is a typing state, not zero: the caller decides whether a missing value is an
+     * error on submit. The typed scale is kept (`12,50` is `12.50`). The text is read after [filter], so a sign never
+     * survives and the result is never negative.
+     */
+    fun parse(text: String): BigDecimal? = (read(text) as? DecimalReading.Amount)?.value
+
+    /**
+     * Whether [text] is kept on screen as typed but has no amount: more than two decimals, or separators that
+     * cannot be read unambiguously. The one predicate the fields use to show the two-decimal error.
+     */
+    fun isFlagged(text: String): Boolean = when (read(text)) {
+        DecimalReading.TooPrecise, DecimalReading.Malformed -> true
+        DecimalReading.Empty, is DecimalReading.Amount -> false
+    }
+
+    /**
+     * Whether a stored [value] needs more than [MAX_DECIMALS] decimals once trailing zeros are ignored. It is the
+     * value-side twin of [DecimalReading.TooPrecise]: such a value always renders with more than two fraction digits,
+     * and that text is flagged. It applies the same rule as `TemplateValidator.priceOf`, so the editor, the review
+     * screen and the validator agree on what "more than two decimals" means.
+     */
+    fun isTooPrecise(value: BigDecimal): Boolean = value.stripTrailingZeros().scale() > MAX_DECIMALS
 }
 
 /**

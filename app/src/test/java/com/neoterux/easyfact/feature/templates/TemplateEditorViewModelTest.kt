@@ -442,7 +442,8 @@ class TemplateEditorViewModelTest {
         assertEquals("a trailing separator survives", "12,", model.uiState.value.priceText)
         assertEquals(0, BigDecimal("12").compareTo(model.uiState.value.model!!.stepEdit.lines[0].unitPrice))
         model.onLinePriceChange("12,555x")
-        assertEquals("12,55", model.uiState.value.priceText)
+        assertEquals("a third decimal is kept as typed", "12,555", model.uiState.value.priceText)
+        assertNull("and is never stored as a price", model.uiState.value.model!!.stepEdit.lines[0].unitPrice)
         model.onLinePriceChange("")
         assertNull(model.uiState.value.model!!.stepEdit.lines[0].unitPrice)
     }

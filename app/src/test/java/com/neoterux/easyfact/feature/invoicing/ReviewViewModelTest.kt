@@ -255,7 +255,7 @@ class ReviewViewModelTest {
     }
 
     @Test
-    fun aMinusSignAndAThirdDecimalCannotBeTyped() {
+    fun aMinusSignIsDroppedAndAThirdDecimalIsShownButNeverStoredAsANumber() {
         val rig = Rig()
         val model = rig.viewModel()
 
@@ -263,7 +263,25 @@ class ReviewViewModelTest {
         assertEquals("2", model.uiState.value.fieldText[1L])
 
         model.onQuantityChange(1L, "1,234")
-        assertEquals("1,23", model.uiState.value.fieldText[1L])
+        assertEquals("1,234", model.uiState.value.fieldText[1L])
+        assertEquals(1L to null, rig.quantityWrites.last())
+        assertEquals(1, model.uiState.value.model?.missingInputs)
+    }
+
+    @Test
+    fun aGroupedAmountTypedOneKeystrokeAtATimeEndsAsTheWholeAmount() {
+        val rig = Rig()
+        val model = rig.viewModel()
+        val typed = "1.234,50"
+
+        for (length in 1..typed.length) {
+            model.onQuantityChange(1L, typed.substring(0, length))
+            assertEquals(typed.substring(0, length), model.uiState.value.fieldText[1L])
+        }
+
+        assertEquals("1.234,50", model.uiState.value.fieldText[1L])
+        val last = rig.quantityWrites.last { it.first == 1L }.second
+        assertEquals(0, BigDecimal("1234.50").compareTo(last))
     }
 
     @Test
