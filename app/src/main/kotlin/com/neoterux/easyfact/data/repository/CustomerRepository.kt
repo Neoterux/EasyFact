@@ -17,28 +17,163 @@
 
 package com.neoterux.easyfact.data.repository
 
+import androidx.room3.withWriteTransaction
 import com.neoterux.easyfact.data.local.AppDatabase
+import com.neoterux.easyfact.data.local.customer.CustomerEmailEntity
+import com.neoterux.easyfact.data.local.customer.CustomerEntity
 import com.neoterux.easyfact.feature.customers.domain.Customer
+import com.neoterux.easyfact.feature.customers.domain.CustomerFieldError
+import com.neoterux.easyfact.feature.customers.domain.CustomerIdType
 import com.neoterux.easyfact.feature.customers.domain.CustomerInput
 import com.neoterux.easyfact.feature.customers.domain.CustomerSaveError
+import com.neoterux.easyfact.feature.customers.domain.CustomerValidator
+import com.neoterux.easyfact.feature.customers.domain.TaxpayerLookup
 import com.neoterux.easyfact.invoicing.result.Outcome
 import java.time.Clock
+import java.time.Instant
+import java.time.YearMonth
+import java.time.format.DateTimeParseException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 
-/** The customer directory. Skeleton: behaviour arrives with the implementation commit. */
+/**
+ * The customer directory (CUST-01..09). The rules live here, not only in the form: a customer is validated on
+ * save, unique by identification type and number, and every write is one transaction.
+ *
+ * The repository never writes an invoice row, so editing a customer cannot alter a committed document
+ * (CUST-09, D-10, D-21): invoices hold only a reference, and the committed snapshot is Phase 6's.
+ *
+ * The transaction is opened with the database's own write-transaction function and the DAOs are captured
+ * before it, as in `SequenceAllocator` (a DAO wrapper function deadlocked on Room 3.0.x).
+ */
 @Singleton
 class CustomerRepository @Inject constructor(
     private val db: AppDatabase,
     private val clock: Clock,
 ) {
 
-    fun observeAll(): Flow<List<Customer>> = flowOf(emptyList())
+    /** Every customer, with its extra emails. */
+    fun observeAll(): Flow<List<Customer>> {
+        val dao = db.customerDao()
+        return dao.observeAll().map { rows -> rows.mapNotNull { row -> toCustomer(row, dao.emails(row.id)) } }
+    }
 
-    fun observe(id: Long): Flow<Customer?> = flowOf(null)
+    /** The customer with [id], re-emitted when its row or its extra emails change; `null` when there is none. */
+    fun observe(id: Long): Flow<Customer?> {
+        val dao = db.customerDao()
+        return combine(dao.observe(id), dao.observeEmails(id)) { row, emails ->
+            row?.let { toCustomer(it, emails) }
+        }
+    }
 
-    suspend fun save(input: CustomerInput): Outcome<Long, CustomerSaveError> =
-        Outcome.Err(CustomerSaveError.NotFound)
+    /**
+     * Validates [input] and stores it: a new customer when [CustomerInput.id] is `null`, otherwise an update of
+     * that row (an unknown id is [CustomerSaveError.NotFound]). Extra emails are replaced, not appended. A
+     * refused save stores nothing.
+     *
+     * An update starts from the stored row, so the lookup result, the archive period, the built-in mark and the
+     * creation time survive; the lookup result is dropped only when the identification itself changed, because
+     * it then describes another taxpayer.
+     */
+    suspend fun save(input: CustomerInput): Outcome<Long, CustomerSaveError> {
+        val dao = db.customerDao()
+        val now = clock.millis()
+        return db.withWriteTransaction<Outcome<Long, CustomerSaveError>> {
+            val existing = input.id?.let { dao.get(it) }
+            if (input.id != null && existing == null) {
+                return@withWriteTransaction Outcome.Err(CustomerSaveError.NotFound)
+            }
+            val (cleaned, errors) = CustomerValidator.validate(input)
+            if (errors.isNotEmpty()) {
+                return@withWriteTransaction Outcome.Err(CustomerSaveError.Fields(errors))
+            }
+            val duplicate = dao.findByIdentification(cleaned.idType.code, cleaned.identification)
+            if (duplicate != null && duplicate.id != existing?.id) {
+                return@withWriteTransaction Outcome.Err(
+                    CustomerSaveError.DuplicateIdentification(archived = duplicate.archivedFromPeriod != null),
+                )
+            }
+            val id = if (existing == null) {
+                dao.insert(newRow(cleaned, now))
+            } else {
+                dao.update(updatedRow(existing, cleaned, now))
+                existing.id
+            }
+            dao.deleteEmails(id)
+            if (cleaned.extraEmails.isNotEmpty()) {
+                dao.insertEmails(
+                    cleaned.extraEmails.mapIndexed { position, email ->
+                        CustomerEmailEntity(customerId = id, position = position, email = email)
+                    },
+                )
+            }
+            Outcome.Ok(id)
+        }
+    }
+
+    private fun newRow(cleaned: CustomerInput, now: Long) = CustomerEntity(
+        identificationType = cleaned.idType.code,
+        identification = cleaned.identification,
+        legalName = cleaned.legalName,
+        billingEmail = cleaned.billingEmail,
+        address = cleaned.address,
+        phone = cleaned.phone,
+        notes = cleaned.notes,
+        createdAt = now,
+        updatedAt = now,
+    )
+
+    private fun updatedRow(existing: CustomerEntity, cleaned: CustomerInput, now: Long): CustomerEntity {
+        val identityChanged = existing.identificationType != cleaned.idType.code ||
+            existing.identification != cleaned.identification
+        val base = existing.copy(
+            identificationType = cleaned.idType.code,
+            identification = cleaned.identification,
+            legalName = cleaned.legalName,
+            billingEmail = cleaned.billingEmail,
+            address = cleaned.address,
+            phone = cleaned.phone,
+            notes = cleaned.notes,
+            updatedAt = now,
+        )
+        return if (identityChanged) {
+            base.copy(lookupStatus = null, lookupGhost = null, lookupNonexistent = null, lookupCheckedAt = null)
+        } else {
+            base
+        }
+    }
+
+    /**
+     * The domain customer for [row], or `null` for a row whose stored type code this build does not know
+     * (it is not shown rather than guessed).
+     */
+    private fun toCustomer(row: CustomerEntity, emails: List<CustomerEmailEntity>): Customer? {
+        val type = CustomerIdType.fromCode(row.identificationType) ?: return null
+        val checkedAt = row.lookupCheckedAt
+        return Customer(
+            id = row.id,
+            idType = type,
+            identification = row.identification,
+            legalName = row.legalName,
+            billingEmail = row.billingEmail,
+            extraEmails = emails.sortedWith(compareBy({ it.position }, { it.id })).map { it.email },
+            address = row.address,
+            phone = row.phone,
+            notes = row.notes,
+            lookup = checkedAt?.let {
+                TaxpayerLookup(row.lookupStatus, row.lookupGhost, row.lookupNonexistent, Instant.ofEpochMilli(it))
+            },
+            archivedFrom = row.archivedFromPeriod?.let(::parsePeriod),
+            builtIn = row.builtIn,
+        )
+    }
+
+    private fun parsePeriod(stored: String): YearMonth? = try {
+        YearMonth.parse(stored)
+    } catch (_: DateTimeParseException) {
+        null
+    }
 }
