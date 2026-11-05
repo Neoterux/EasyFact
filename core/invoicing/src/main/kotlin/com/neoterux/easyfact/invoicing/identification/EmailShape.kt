@@ -34,7 +34,7 @@ sealed interface EmailVerdict {
     /** The trimmed address is [actualLength] UTF-16 units, above the document's [maxLength]. */
     data class TooLong(val maxLength: Int, val actualLength: Int) : EmailVerdict
 
-    /** The address does not have the shape `local@domain.tld`. */
+    /** The address is not a local part, one at sign, and a dotted domain. */
     data object Malformed : EmailVerdict
 }
 
