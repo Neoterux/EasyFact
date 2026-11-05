@@ -112,4 +112,13 @@
     <string name="review_commit_error_draft_incomplete">Falta escribir alguna cantidad o el total.</string>
     <string name="review_commit_error_cap_exceeded">El total pasa del máximo que se puede facturar a consumidor final. Baje el total o cambie el cliente.</string>
     <string name="review_commit_error_mapping_failed">La factura no se pudo preparar. Revise la plantilla y los datos del cliente.</string>
+    <!-- Document screen (UI-SPEC S3), a stub in Phase 5 -->
+    <string name="review_document_title">Factura</string>
+    <string name="review_document_template_period">%1$s - %2$s</string>
+    <string name="review_document_in_progress">Esta factura está en proceso. No emita otra hasta que termine. El seguimiento completo estará disponible pronto.</string>
+    <string name="review_document_needs_attention">El SRI no la aceptó todavía. Hay que corregirla y volver a enviarla, no emitir otra. La corrección estará disponible pronto.</string>
+    <string name="review_document_authorized">Esta factura está autorizada. El detalle y el envío por correo estarán disponibles pronto.</string>
+    <string name="review_document_issue_another">Emitir otra factura de este mes</string>
+    <string name="review_document_not_found">Esta factura ya no existe. Vuelva a la lista de facturas.</string>
+    <string name="review_document_load_failed">No se pudo cargar la información. Salga de esta pantalla y vuelva a entrar. Si sigue igual, cierre la aplicación y ábrala otra vez.</string>
 </resources>
