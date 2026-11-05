@@ -65,6 +65,7 @@
     <!-- Overview actions and notices -->
     <string name="templates_dirty_notice">Tiene cambios sin guardar.</string>
     <string name="templates_save_action">Guardar plantilla</string>
+    <string name="templates_saving">Guardando...</string>
     <string name="templates_save_missing">Falta: %1$s.</string>
     <string name="templates_save_refused">No se pudo guardar la plantilla. Sus cambios siguen en pantalla. Revise: %1$s.</string>
     <string name="templates_duplicate_action">Duplicar plantilla</string>

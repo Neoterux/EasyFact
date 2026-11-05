@@ -343,7 +343,7 @@ private fun OverviewContent(state: TemplateEditorUiState, model: EditorModel, ac
             enabled = model.canSave && !state.saving,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         ) {
-            Text(text = stringResource(R.string.templates_save_action))
+            Text(text = stringResource(if (state.saving) R.string.templates_saving else R.string.templates_save_action))
         }
         if (!model.canSave) {
             val missing = OverviewRows.missingLabels(model).map { stringResource(it) }.joinToString(", ")
