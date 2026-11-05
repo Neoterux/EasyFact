@@ -21,6 +21,8 @@ import androidx.room3.withWriteTransaction
 import com.neoterux.easyfact.data.local.AppDatabase
 import com.neoterux.easyfact.data.local.customer.CustomerEmailEntity
 import com.neoterux.easyfact.data.local.customer.CustomerEntity
+import com.neoterux.easyfact.data.remote.RucRecord
+import com.neoterux.easyfact.feature.customers.domain.ArchiveError
 import com.neoterux.easyfact.feature.customers.domain.Customer
 import com.neoterux.easyfact.feature.customers.domain.CustomerFieldError
 import com.neoterux.easyfact.feature.customers.domain.CustomerIdType
@@ -38,6 +40,15 @@ import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+
+/**
+ * One template of a customer with the number of extra (`infoAdicional`) fields it carries, so the customer form
+ * can warn that a new address or phone would push the template past the document's entry cap. The template
+ * name is customer coding data, so [toString] is a fixed string.
+ */
+data class TemplateFieldCount(val templateName: String, val fieldCount: Int) {
+    override fun toString(): String = "TemplateFieldCount(redacted)"
+}
 
 /**
  * The customer directory (CUST-01..09). The rules live here, not only in the form: a customer is validated on
@@ -113,6 +124,25 @@ class CustomerRepository @Inject constructor(
             Outcome.Ok(id)
         }
     }
+
+    /** Skeleton: the built-in consumidor final arrives with the implementation commit. */
+    suspend fun ensureBuiltIn() = Unit
+
+    /** Skeleton. */
+    suspend fun archive(id: Long): Outcome<YearMonth, ArchiveError> = Outcome.Err(ArchiveError.NotFound)
+
+    /** Skeleton. */
+    suspend fun unarchive(id: Long): Outcome<Unit, ArchiveError> = Outcome.Err(ArchiveError.NotFound)
+
+    /** Skeleton. */
+    suspend fun unfinishedCount(customerId: Long): Int = 0
+
+    /** Skeleton. */
+    suspend fun recordLookup(id: Long, record: RucRecord, checkedAt: Instant): Outcome<Unit, CustomerSaveError> =
+        Outcome.Err(CustomerSaveError.NotFound)
+
+    /** Skeleton. */
+    suspend fun templateFieldCounts(customerId: Long): List<TemplateFieldCount> = emptyList()
 
     private fun newRow(cleaned: CustomerInput, now: Long) = CustomerEntity(
         identificationType = cleaned.idType.code,
