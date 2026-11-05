@@ -304,6 +304,7 @@ fun AppNavigation(viewModel: AppShellViewModel = hiltViewModel()) {
                                     onReview = { review ->
                                         stacks.push(CounterConfirmationKey.of(review.key, CorrectionMode.DISCREPANCY, review.highestKnown))
                                     },
+                                    onBack = { stacks.pop() },
                                 )
                             }
                             entry<IssuerFormKey> { IssuerFormRoute(onDone = { stacks.pop() }) }

@@ -21,15 +21,9 @@ import android.content.res.Configuration
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
@@ -52,6 +46,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.neoterux.easyfact.R
+import com.neoterux.easyfact.core.ui.EasyFactScreen
 import com.neoterux.easyfact.core.ui.EasyFactTheme
 import com.neoterux.easyfact.core.ui.StatusLabel
 import com.neoterux.easyfact.feature.certificate.ui.formatCertificateDate
@@ -78,14 +73,15 @@ import java.time.ZoneOffset
 
 /**
  * Wires [SetupHubViewModel] to [SetupHubScreen]; [onOpen] is told which screen a tapped row opens, [onReview]
- * which counter to review when the tapped row asks for it, and [onOpenBillingCutoff] when the Preferencias row is
- * tapped.
+ * which counter to review when the tapped row asks for it, [onOpenBillingCutoff] when the Preferencias row is
+ * tapped, and [onBack] when the bar's back arrow is used.
  */
 @Composable
 fun SetupHubRoute(
     onOpen: (SetupItem) -> Unit,
     onReview: (CounterReview) -> Unit,
     onOpenBillingCutoff: () -> Unit,
+    onBack: () -> Unit,
     viewModel: SetupHubViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -99,19 +95,21 @@ fun SetupHubRoute(
         onOpen = onOpen,
         onReview = onReview,
         onOpenBillingCutoff = onOpenBillingCutoff,
+        onBack = onBack,
         onTick = viewModel::onTick,
     )
 }
 
 /**
- * The setup hub, which is the readiness check (D-01, 04-UI-SPEC S1): the title, a summary card that answers "can I
- * issue invoices, and if not, what is missing?", the expiry reminder when the certificate is close to its last day,
- * one Material 3 [ListItem] per readiness row, and the user's own confirmations as checkboxes (the last never
- * change whether invoices can be issued, SETUP-15).
+ * The setup hub, which is the readiness check (D-01, 04-UI-SPEC S1), as the pushed "Configuración" screen (05-UI-SPEC
+ * S10, PC-11): a summary card that answers "can I issue invoices, and if not, what is missing?", the expiry
+ * reminder when the certificate is close to its last day, one Material 3 [ListItem] per readiness row, and the
+ * user's own confirmations as checkboxes (the last never change whether invoices can be issued, SETUP-15).
  *
- * Everything is one column and that column is the screen's only scroll container (LD-7): rows grow with the font
- * scale and the whole hub scrolls together at the largest size. Rows keep the stock [ListItem] styles: the title as
- * the headline, the status word with its glyph and then the detail line under it.
+ * The title and the back arrow are the [EasyFactScreen] bar's, and its column is the screen's only scroll container
+ * (LD-7): rows grow with the font scale and the whole hub scrolls together at the largest size. The hub adds no
+ * scroll and no insets of its own. Rows keep the stock [ListItem] styles: the title as the headline, the status word
+ * with its glyph and then the detail line under it.
  */
 @Composable
 fun SetupHubScreen(
@@ -119,24 +117,13 @@ fun SetupHubScreen(
     onOpen: (SetupItem) -> Unit,
     onReview: (CounterReview) -> Unit,
     onOpenBillingCutoff: () -> Unit,
+    onBack: () -> Unit,
     onTick: (SelfDeclaredItem, Boolean) -> Unit = { _, _ -> },
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .verticalScroll(rememberScrollState()),
-    ) {
-        Text(
-            text = stringResource(R.string.setup_hub_title),
-            style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier
-                .padding(horizontal = 16.dp, vertical = 16.dp)
-                .semantics { heading() },
-        )
-        val environment = state.environment ?: return@Column
+    EasyFactScreen(title = stringResource(R.string.setup_hub_title), onBack = onBack) {
+        val environment = state.environment ?: return@EasyFactScreen
         SummaryCard(state = state, environment = environment)
-        state.expiry?.let { ExpiryBanner(daysLeft = it.daysLeft, tier = it.tier, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+        state.expiry?.let { ExpiryBanner(daysLeft = it.daysLeft, tier = it.tier) }
         for (row in state.rows) {
             val destination = row.destination
             val onClick = when {
@@ -163,7 +150,7 @@ private fun PreferencesSection(cutoffDay: Int, onOpenBillingCutoff: () -> Unit) 
         text = stringResource(R.string.setup_preferences_heading),
         style = MaterialTheme.typography.titleMedium,
         modifier = Modifier
-            .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp)
+            .padding(top = 12.dp)
             .semantics { heading() },
     )
     ListItem(
@@ -185,14 +172,13 @@ private fun SelfDeclaredSection(rows: List<SelfDeclaredRowUi>, onTick: (SelfDecl
         text = stringResource(R.string.readiness_self_declared_heading),
         style = MaterialTheme.typography.titleMedium,
         modifier = Modifier
-            .padding(start = 16.dp, end = 16.dp, top = 24.dp)
+            .padding(top = 12.dp)
             .semantics { heading() },
     )
     Text(
         text = stringResource(R.string.readiness_self_declared_intro),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
     )
     for (row in rows) {
         val state = stringResource(if (row.ticked) R.string.readiness_word_confirmed else R.string.readiness_word_unconfirmed)
@@ -210,7 +196,7 @@ private fun SelfDeclaredSection(rows: List<SelfDeclaredRowUi>, onTick: (SelfDecl
 /** The visual anchor of the hub: the verdict as a status and one sentence, and what is missing when it fails. */
 @Composable
 private fun SummaryCard(state: SetupHubUiState, environment: Environment) {
-    Card(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()) {
+    Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (state.canIssue) {
                 StatusLabel(ItemState.PASS, stringResource(EnvironmentLabels.canIssueSentence(environment)))
@@ -311,7 +297,7 @@ private annotation class HubPreviews
 
 @Composable
 private fun HubPreviewHost(state: SetupHubUiState) {
-    EasyFactTheme { Surface { SetupHubScreen(state = state, onOpen = {}, onReview = {}, onOpenBillingCutoff = {}) } }
+    EasyFactTheme { Surface { SetupHubScreen(state = state, onOpen = {}, onReview = {}, onOpenBillingCutoff = {}, onBack = {}) } }
 }
 
 /** 1. Fresh install: nothing is done, every required row is failing and the clock was not checked. */

@@ -21,6 +21,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -44,7 +45,8 @@ import org.junit.Test
 
 /**
  * SETUP-12 and D-26 in the real app: the test-environment band is displayed, and is the topmost content, on the
- * hub, the issuer form, the certificate screen, the sequentials screen and the environment screen.
+ * three tabs (Facturas, Clientes, Plantillas), on the hub ("Configuración", opened from the settings action), the
+ * issuer form, the certificate screen, the sequentials screen and the environment screen.
  *
  * "Topmost" is measured, not assumed: no other node of the screen starts higher than the band. The band is drawn
  * once by the navigation shell, so this would catch a screen that drew over it or a shell that moved it.
@@ -88,8 +90,13 @@ class BandOnEveryScreenDeviceTest {
     }
 
     @Test
-    fun theBandIsTheTopmostContentOnTheHubAndOnEveryScreenItOpens() {
+    fun theBandIsTheTopmostContentOnTheTabsTheHubAndEveryScreenItOpens() {
         val hubTitle = context.getString(R.string.setup_hub_title)
+        val worklistTitle = context.getString(R.string.worklist_title)
+        // The app opens on the worklist; the hub is one tap away through the settings action.
+        waitForText(worklistTitle)
+        assertBandIsTopmost("facturas")
+        composeRule.onNodeWithContentDescription(context.getString(R.string.shared_settings)).performClick()
         waitForHub(hubTitle)
         // With an issuer saved the numbering row reads "not configured" and opens the sequentials screen.
         waitForText(context.getString(R.string.sequentials_status_not_configured))
@@ -108,6 +115,22 @@ class BandOnEveryScreenDeviceTest {
 
             Espresso.pressBack()
             waitForHub(hubTitle)
+        }
+
+        // Back from the hub returns to the tab it was opened from, then the other two tabs are visited.
+        Espresso.pressBack()
+        waitForText(worklistTitle)
+        for ((screen, tab, title) in listOf(
+            Triple("clientes", R.string.shared_tab_customers, R.string.customers_title),
+            Triple("plantillas", R.string.shared_tab_templates, R.string.templates_title),
+        )) {
+            composeRule.onNodeWithText(context.getString(tab)).performClick()
+            // The tab's label and the screen's bar title read the same, so the title is waited for twice over.
+            composeRule.waitUntil(WAIT_MILLIS) {
+                composeRule.onAllNodesWithText(context.getString(title)).fetchSemanticsNodes().size >= 2
+            }
+            composeRule.waitForIdle()
+            assertBandIsTopmost(screen)
         }
     }
 

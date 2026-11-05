@@ -22,6 +22,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -78,9 +79,13 @@ class SetupHubScreenTest {
         expiry = expiry,
     )
 
-    private fun showHub(state: SetupHubUiState, onTick: (SelfDeclaredItem, Boolean) -> Unit = { _, _ -> }) {
+    private fun showHub(
+        state: SetupHubUiState,
+        onBack: () -> Unit = {},
+        onTick: (SelfDeclaredItem, Boolean) -> Unit = { _, _ -> },
+    ) {
         composeRule.setContent {
-            EasyFactTheme { SetupHubScreen(state = state, onOpen = {}, onReview = {}, onOpenBillingCutoff = {}, onTick = onTick) }
+            EasyFactTheme { SetupHubScreen(state = state, onOpen = {}, onReview = {}, onOpenBillingCutoff = {}, onBack = onBack, onTick = onTick) }
         }
     }
 
@@ -155,9 +160,21 @@ class SetupHubScreenTest {
     fun noBannerIsShownWhenTheHubStateHasNoExpiry() {
         showHub(hub(canIssue = true, expiry = null))
 
+        // The title is the top bar's, since the hub is the pushed "Configuración" screen.
         composeRule.onNodeWithText(text(R.string.setup_hub_title)).assertIsDisplayed()
         composeRule.onNodeWithText(resources.getQuantityString(R.plurals.expiry_banner_early, 45, 45)).assertDoesNotExist()
         composeRule.onNodeWithText(text(R.string.expiry_banner_today)).assertDoesNotExist()
+    }
+
+    @Test
+    fun theBarTitleIsConfiguracionAndItsBackArrowGoesBack() {
+        var backs = 0
+        showHub(hub(canIssue = true), onBack = { backs++ })
+
+        composeRule.onNodeWithText(text(R.string.setup_hub_title)).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(text(R.string.common_back)).performClick()
+
+        assertEquals(1, backs)
     }
 
     @Test

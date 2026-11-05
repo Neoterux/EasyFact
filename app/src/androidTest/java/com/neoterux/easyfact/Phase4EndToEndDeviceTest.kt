@@ -69,8 +69,8 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * The tracer of plan 04-15 (DIAG-04, SETUP-08, T-04-41): on a device, the real app launches into the hub with the
- * test-environment band; a golden legacy `.p12` is checked with a wrong password and then the right one, stored
+ * The tracer of plan 04-15 (DIAG-04, SETUP-08, T-04-41): on a device, the real app launches (into the worklist since
+ * plan 05-18) with the test-environment band; a golden legacy `.p12` is checked with a wrong password and then the right one, stored
  * under an app PIN, unlocked, tried with a wrong PIN, stored again as ask-each-time and tried with a wrong and the
  * right password; then this process's own log is read back and must hold none of the secrets that were used.
  *
@@ -163,7 +163,7 @@ class Phase4EndToEndDeviceTest {
     fun theVaultPathLeavesNoSecretInThisProcessLog() = runBlocking {
         val api = Build.VERSION.SDK_INT
 
-        // The app launched into the hub and shows the band.
+        // The app launched into the worklist (home since plan 05-18) and shows the band.
         composeRule.waitUntil(WAIT_MILLIS) { composeRule.onAllNodesWithTag(TEST_ENVIRONMENT_BAND_TAG).fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNodeWithTag(TEST_ENVIRONMENT_BAND_TAG).assertIsDisplayed()
 

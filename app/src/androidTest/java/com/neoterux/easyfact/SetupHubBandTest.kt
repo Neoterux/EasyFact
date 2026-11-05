@@ -26,6 +26,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import com.neoterux.easyfact.core.ui.EasyFactTheme
@@ -67,8 +68,8 @@ class SetupHubBandComponentTest {
 
 /**
  * The band in the real app: the real [MainActivity] on the Hilt test graph (the clock source is replaced by
- * [FakeNetworkModule], so nothing leaves the device), the hub shows, and the band sits below the status-bar
- * inset and above the hub title.
+ * [FakeNetworkModule], so nothing leaves the device), the worklist shows (home since plan 05-18), and the band
+ * sits below the status-bar inset and above the worklist title.
  */
 @HiltAndroidTest
 class SetupHubBandAppTest {
@@ -80,31 +81,32 @@ class SetupHubBandAppTest {
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun theBandSitsBelowTheStatusBarAndAboveTheHubTitle() {
+    fun theBandSitsBelowTheStatusBarAndAboveTheWorklistTitle() {
         // The environment arrives from Room asynchronously; nothing is drawn until it does.
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithTag(TEST_ENVIRONMENT_BAND_TAG).fetchSemanticsNodes().isNotEmpty()
         }
-        val title = composeRule.activity.getString(R.string.setup_hub_title)
+        val title = composeRule.activity.getString(R.string.worklist_title)
 
         composeRule.onNodeWithTag(TEST_ENVIRONMENT_BAND_TAG)
             .assertIsDisplayed()
             .assertTextContains("MODO PRUEBAS", substring = true)
             .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
+        composeRule.waitUntil(timeoutMillis = 10_000) { composeRule.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
         composeRule.onNodeWithText(title).assertIsDisplayed()
 
         val statusBarBottom = composeRule.activity.window.decorView.rootWindowInsets
             .getInsets(WindowInsets.Type.statusBars()).top
         val band = composeRule.onNodeWithTag(TEST_ENVIRONMENT_BAND_TAG).fetchSemanticsNode().boundsInWindow
-        val hubTitle = composeRule.onNodeWithText(title).fetchSemanticsNode().boundsInWindow
+        val worklistTitle = composeRule.onNodeWithText(title).fetchSemanticsNode().boundsInWindow
 
         assertTrue(
             "band top ${band.top} must be at or below the status-bar inset $statusBarBottom",
             band.top >= statusBarBottom,
         )
         assertTrue(
-            "hub title top ${hubTitle.top} must be at or below the band bottom ${band.bottom}",
-            hubTitle.top >= band.bottom,
+            "worklist title top ${worklistTitle.top} must be at or below the band bottom ${band.bottom}",
+            worklistTitle.top >= band.bottom,
         )
     }
 }
