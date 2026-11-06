@@ -206,8 +206,13 @@ class TemplateEditorViewModel internal constructor(
 
     fun onPaymentChoose(method: PaymentMethod) = edit { it.editInput { input -> input.copy(paymentMethod = method) } }
 
-    /** "Pago a plazo": on starts a term with no days typed yet, which a save refuses until it is filled; off drops it. */
-    fun onCreditToggle(enabled: Boolean) = edit(texts = { it.copy(creditDaysText = "") }) { model ->
+    /**
+     * "Pago a plazo": on starts a term with no days typed yet, which a save refuses until it is filled; off drops it.
+     * A toggle that leaves the term as it is keeps the days text.
+     */
+    fun onCreditToggle(enabled: Boolean) = edit(
+        texts = { state -> if ((state.model?.stepEdit?.creditTerm != null) == enabled) state else state.copy(creditDaysText = "") },
+    ) { model ->
         model.editInput { input ->
             input.copy(creditTerm = if (enabled) input.creditTerm ?: CreditTermSetting(0) else null)
         }
@@ -425,7 +430,13 @@ class TemplateEditorViewModel internal constructor(
 
     // --- State plumbing -----------------------------------------------------------------------------------------
 
-    /** Applies [change] to the model of a loaded, idle editor and clears the faults of the last refused save. */
+    /**
+     * Applies [change] to the model of a loaded, idle editor.
+     *
+     * [texts] is applied to the incoming state whether or not the model changed, because a keystroke can leave the
+     * parsed value equal (12 to "12,", 0 to "0,") and the field must still show what was typed. The faults of the
+     * last refused save are cleared only when the model changed.
+     */
     private fun edit(texts: (TemplateEditorUiState) -> TemplateEditorUiState = { it }, change: (EditorModel) -> EditorModel) {
         update { state ->
             val model = state.model
@@ -433,7 +444,8 @@ class TemplateEditorViewModel internal constructor(
                 state
             } else {
                 val next = change(model)
-                if (next == model) state else texts(state).copy(model = next, fieldErrors = emptyList())
+                val shown = texts(state)
+                if (next == model) shown else shown.copy(model = next, fieldErrors = emptyList())
             }
         }
     }

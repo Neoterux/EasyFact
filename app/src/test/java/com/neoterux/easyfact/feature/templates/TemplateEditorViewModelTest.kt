@@ -432,6 +432,20 @@ class TemplateEditorViewModelTest {
     // --- Typed fields --------------------------------------------------------------------------------------------
 
     @Test
+    fun tracer_typingAPriceWithCentsOneKeyAtATimeShowsAndStoresWhatWasTyped() = runTest {
+        val id = storedTemplate(rig.customer())
+        val model = viewModel(editing(id))
+        model.settled()
+
+        model.openStep(EditorStep.LINE_PRICE, 0)
+        for (typed in listOf("", "1", "12", "12,", "12,5")) {
+            model.onLinePriceChange(typed)
+            assertEquals("after typing \"$typed\" the field shows it", typed, model.uiState.value.priceText)
+        }
+        assertEquals(BigDecimal("12.5"), model.uiState.value.model!!.stepEdit.lines[0].unitPrice)
+    }
+
+    @Test
     fun thePriceFieldKeepsWhatWasTypedAndIsRefilledFromTheLineWhenReopened() = runTest {
         val id = storedTemplate(rig.customer())
         val model = viewModel(editing(id))
@@ -488,6 +502,30 @@ class TemplateEditorViewModelTest {
         model.save()
         assertNull(model.uiState.first { !it.saving }.failure)
         assertEquals(30, rig.repository.get(id)!!.creditTerm!!.days)
+    }
+
+    @Test
+    fun aCreditToggleThatLeavesTheTermUnchangedKeepsTheDaysTextShown() = runTest {
+        val id = storedTemplate(rig.customer())
+        val model = viewModel(editing(id))
+        model.settled()
+
+        model.openStep(EditorStep.PAYMENT)
+        model.onCreditToggle(true)
+        assertEquals("", model.uiState.value.creditDaysText)
+        assertEquals(0, model.uiState.value.model!!.stepEdit.creditTerm!!.days)
+        model.onCreditDaysChange("12")
+        assertEquals("12", model.uiState.value.creditDaysText)
+        assertEquals(12, model.uiState.value.model!!.stepEdit.creditTerm!!.days)
+        model.onCreditToggle(true)
+        assertEquals("a toggle that leaves the term on keeps its days text", "12", model.uiState.value.creditDaysText)
+        assertEquals(12, model.uiState.value.model!!.stepEdit.creditTerm!!.days)
+        model.onCreditToggle(false)
+        assertNull(model.uiState.value.model!!.stepEdit.creditTerm)
+        assertEquals("", model.uiState.value.creditDaysText)
+        model.onCreditToggle(true)
+        assertEquals(0, model.uiState.value.model!!.stepEdit.creditTerm!!.days)
+        assertEquals("", model.uiState.value.creditDaysText)
     }
 
     @Test
