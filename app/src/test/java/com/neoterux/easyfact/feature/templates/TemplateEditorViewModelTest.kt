@@ -459,8 +459,61 @@ class TemplateEditorViewModelTest {
         model.onLinePriceChange("12,555x")
         assertEquals("a third decimal is kept as typed", "12,555", model.uiState.value.priceText)
         assertNull("and is never stored as a price", model.uiState.value.model!!.stepEdit.lines[0].unitPrice)
-        model.onLinePriceChange("")
+        model.onLinePriceChange("12,5556")
+        assertEquals("a flagged price follows what is typed", "12,5556", model.uiState.value.priceText)
         assertNull(model.uiState.value.model!!.stepEdit.lines[0].unitPrice)
+        assertTrue(DecimalInput.isFlagged(model.uiState.value.priceText))
+        model.onLinePriceChange("")
+        assertEquals("a flagged price can be cleared", "", model.uiState.value.priceText)
+        assertNull(model.uiState.value.model!!.stepEdit.lines[0].unitPrice)
+    }
+
+    @Test
+    fun aCommaTypedAfterAZeroOrIntoAnEmptyFieldIsKeptSoCentsCanBeTyped() = runTest {
+        val id = storedTemplate(rig.customer())
+        val model = viewModel(editing(id))
+        model.settled()
+
+        model.openStep(EditorStep.LINE_PRICE, 0)
+        for (typed in listOf("", "0", "0,", "0,5")) {
+            model.onLinePriceChange(typed)
+            assertEquals("after typing \"$typed\" the field shows it", typed, model.uiState.value.priceText)
+        }
+        assertEquals(BigDecimal("0.5"), model.uiState.value.model!!.stepEdit.lines[0].unitPrice)
+
+        for (typed in listOf("", ",", ",5")) {
+            model.onLinePriceChange(typed)
+            assertEquals("after typing \"$typed\" the field shows it", typed, model.uiState.value.priceText)
+        }
+        assertEquals(BigDecimal("0.5"), model.uiState.value.model!!.stepEdit.lines[0].unitPrice)
+    }
+
+    @Test
+    fun aGroupedPriceTypedOneKeyAtATimeEndsLikeThePastedPrice() = runTest {
+        val id = storedTemplate(rig.customer())
+        val model = viewModel(editing(id))
+        model.settled()
+
+        model.openStep(EditorStep.LINE_PRICE, 0)
+        model.onLinePriceChange("")
+        val full = "1.234,50"
+        for (length in 1..full.length) {
+            val typed = full.take(length)
+            model.onLinePriceChange(typed)
+            assertEquals("after typing \"$typed\" the field shows it", typed, model.uiState.value.priceText)
+            if (typed == "1.234") {
+                assertNull("three digits after one period are a typing state, never stored", model.uiState.value.model!!.stepEdit.lines[0].unitPrice)
+                assertTrue(DecimalInput.isFlagged(model.uiState.value.priceText))
+            }
+        }
+        val typedText = model.uiState.value.priceText
+        val typedPrice = model.uiState.value.model!!.stepEdit.lines[0].unitPrice
+        assertEquals(BigDecimal("1234.50"), typedPrice)
+
+        model.onLinePriceChange("")
+        model.onLinePriceChange(full)
+        assertEquals(typedText, model.uiState.value.priceText)
+        assertEquals(typedPrice, model.uiState.value.model!!.stepEdit.lines[0].unitPrice)
     }
 
     @Test
@@ -502,6 +555,36 @@ class TemplateEditorViewModelTest {
         model.save()
         assertNull(model.uiState.first { !it.saving }.failure)
         assertEquals(30, rig.repository.get(id)!!.creditTerm!!.days)
+    }
+
+    @Test
+    fun aCreditDaysEditThatLeavesTheTermUnchangedKeepsItsTextAndOnlyAChangeClearsTheFaults() = runTest {
+        val id = storedTemplate(rig.customer())
+        val model = viewModel(editing(id))
+        model.settled()
+
+        model.openStep(EditorStep.PAYMENT)
+        model.onCreditToggle(true)
+        model.applyStep()
+        model.save()
+        val refused = model.uiState.first { !it.saving }
+        val fault = listOf<TemplateFieldError>(TemplateFieldError.CreditTermOutOfRange)
+        assertEquals(fault, refused.fieldErrors)
+
+        model.openStep(EditorStep.PAYMENT)
+        assertEquals("", model.uiState.value.creditDaysText)
+        model.onCreditDaysChange("0")
+        assertEquals("0", model.uiState.value.creditDaysText)
+        assertEquals(0, model.uiState.value.model!!.stepEdit.creditTerm!!.days)
+        assertEquals("a keystroke that leaves the days equal keeps the faults", fault, model.uiState.value.fieldErrors)
+        model.onCreditDaysChange("")
+        assertEquals("", model.uiState.value.creditDaysText)
+        assertEquals(0, model.uiState.value.model!!.stepEdit.creditTerm!!.days)
+        assertEquals(fault, model.uiState.value.fieldErrors)
+        model.onCreditDaysChange("30")
+        assertEquals("30", model.uiState.value.creditDaysText)
+        assertEquals(30, model.uiState.value.model!!.stepEdit.creditTerm!!.days)
+        assertTrue("a keystroke that changes the days clears the faults", model.uiState.value.fieldErrors.isEmpty())
     }
 
     @Test
