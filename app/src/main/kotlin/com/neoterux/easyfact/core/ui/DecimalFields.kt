@@ -28,6 +28,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -257,6 +259,7 @@ fun QuantityField(
     isError: Boolean = false,
     imeAction: ImeAction = ImeAction.Next,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
+    labelDescription: String? = null,
 ) {
     DecimalTextField(
         value = value,
@@ -268,6 +271,7 @@ fun QuantityField(
         imeAction = imeAction,
         keyboardActions = keyboardActions,
         prefix = null,
+        labelDescription = labelDescription,
     )
 }
 
@@ -282,6 +286,7 @@ private fun DecimalTextField(
     imeAction: ImeAction,
     keyboardActions: KeyboardActions,
     prefix: String?,
+    labelDescription: String? = null,
 ) {
     // Derived from the text on every composition: nothing is remembered, so the field stays stateless.
     val flagged = DecimalInput.isFlagged(value)
@@ -290,7 +295,7 @@ private fun DecimalTextField(
         value = value,
         onValueChange = { typed -> onValueChange(DecimalInput.filter(typed)) },
         modifier = modifier.fillMaxWidth(),
-        label = { Text(label) },
+        label = { Text(label, modifier = labelDescription?.let { name -> Modifier.semantics { contentDescription = name } } ?: Modifier) },
         singleLine = true,
         isError = isError || flagged,
         supportingText = shownSupportingText?.let { { Text(it) } },

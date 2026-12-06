@@ -58,6 +58,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -516,12 +517,16 @@ private fun ExtraEmailRow(
     val error = listOfNotNull(rowFault, listFault).joinToString(" ").ifEmpty { null }
     // The help shows once, under the first extra email; a fault takes the same slot.
     val message = error ?: if (index == 0) stringResource(R.string.customer_form_extra_help) else null
+    // The rows share one visible label and one visible button text. What a screen reader or Voice Access hears
+    // replaces the text itself (not the field or button, whose description would be read beside it) with its number.
+    val fieldName = stringResource(R.string.customer_form_extra_label_numbered, index + 1)
+    val removeName = stringResource(R.string.customer_form_extra_remove_numbered, index + 1)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         OutlinedTextField(
             value = email,
             onValueChange = onChange,
             readOnly = state.saving,
-            label = { Text(stringResource(R.string.customer_form_extra_label)) },
+            label = { Text(stringResource(R.string.customer_form_extra_label), Modifier.semantics { contentDescription = fieldName }) },
             supportingText = message?.let { text -> { Text(text) } },
             isError = error != null,
             singleLine = true,
@@ -530,7 +535,7 @@ private fun ExtraEmailRow(
             modifier = Modifier.fillMaxWidth().fieldError(error).tracked(focusRequester).testTag(CustomerFormTags.extra(index)),
         )
         TextButton(onClick = onRemove, enabled = !state.saving, modifier = Modifier.testTag(CustomerFormTags.extraRemove(index))) {
-            Text(stringResource(R.string.customer_form_extra_remove))
+            Text(stringResource(R.string.customer_form_extra_remove), Modifier.semantics { contentDescription = removeName })
         }
     }
 }

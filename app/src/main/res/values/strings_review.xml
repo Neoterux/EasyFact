@@ -71,6 +71,8 @@
     <string name="review_line_price_rated">%1$s c/u - IVA %2$s%%</string>
     <string name="review_line_price_other">%1$s c/u - %2$s</string>
     <string name="review_line_quantity">Cantidad</string>
+    <!-- Accessible name of a quantity field: it replaces the visible label and says which line, by number. -->
+    <string name="review_line_quantity_named">Cantidad de la línea %1$d</string>
     <string name="review_line_subtotal">Subtotal %1$s</string>
     <string name="review_line_carried">Igual que en %1$s</string>
     <string name="review_lump_sum_field">Total sin IVA</string>

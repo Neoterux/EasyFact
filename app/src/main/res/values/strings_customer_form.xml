@@ -22,6 +22,9 @@
     <string name="customer_form_extra_help">Estos correos se usan solo al enviar la factura.</string>
     <string name="customer_form_extra_add">Agregar otro correo</string>
     <string name="customer_form_extra_remove">Quitar correo</string>
+    <!-- Accessible names of a repeated row: each replaces its visible text and adds the row number. -->
+    <string name="customer_form_extra_label_numbered">Otro correo %1$d</string>
+    <string name="customer_form_extra_remove_numbered">Quitar correo %1$d</string>
     <string name="customer_form_address_label">Dirección (opcional)</string>
     <string name="customer_form_phone_label">Teléfono (opcional)</string>
     <string name="customer_form_notes_label">Notas (opcional)</string>

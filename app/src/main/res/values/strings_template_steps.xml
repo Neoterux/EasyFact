@@ -56,6 +56,10 @@
     <string name="template_steps_field_name_label">Nombre del dato</string>
     <string name="template_steps_field_value_label">Valor</string>
     <string name="template_steps_remove_field">Quitar dato</string>
+    <!-- Accessible names of a repeated row: each replaces its visible text and adds the row number. -->
+    <string name="template_steps_field_name_numbered">Nombre del dato %1$d</string>
+    <string name="template_steps_field_value_numbered">Valor del dato %1$d</string>
+    <string name="template_steps_remove_field_numbered">Quitar dato %1$d</string>
     <string name="template_steps_add_field">Agregar dato</string>
     <string name="template_steps_no_slots">No quedan espacios.</string>
     <string name="template_steps_apply_fields">Usar estos datos adicionales</string>

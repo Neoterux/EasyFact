@@ -197,7 +197,7 @@ private fun ReviewBody(state: ReviewUiState, model: ReviewModel, actions: Review
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.semantics { heading() },
         )
-        model.lines.forEach { line -> LineCard(state, line, carriedFrom, actions) }
+        model.lines.forEachIndexed { index, line -> LineCard(state, line, index, carriedFrom, actions) }
     }
     TotalsCard(model)
     state.commitError?.let { error ->
@@ -269,7 +269,9 @@ private fun AutosaveSlot(state: ReviewUiState) {
 }
 
 @Composable
-private fun LineCard(state: ReviewUiState, line: ReviewLine, carriedFrom: YearMonth?, actions: ReviewActions) {
+private fun LineCard(state: ReviewUiState, line: ReviewLine, index: Int, carriedFrom: YearMonth?, actions: ReviewActions) {
+    // Every card has the same visible label, so what a screen reader or Voice Access hears replaces it with the line number.
+    val quantityName = stringResource(R.string.review_line_quantity_named, index + 1)
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(text = line.description, style = MaterialTheme.typography.bodyLarge)
@@ -283,6 +285,7 @@ private fun LineCard(state: ReviewUiState, line: ReviewLine, carriedFrom: YearMo
                 value = state.fieldText[line.lineId].orEmpty(),
                 onValueChange = { actions.onQuantityChange(line.lineId, it) },
                 label = stringResource(R.string.review_line_quantity),
+                labelDescription = quantityName,
                 supportingText = carriedMark(line, carriedFrom),
             )
             line.subtotal?.let { subtotal ->

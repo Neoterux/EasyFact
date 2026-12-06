@@ -35,6 +35,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.neoterux.easyfact.R
@@ -139,13 +141,23 @@ private fun ExtraFieldCard(
     val valueState = rememberFieldValue(field.value)
     val nameError = fieldNameError(errors, index)
     val valueError = fieldValueError(errors, index)
+    // The cards share their visible labels. What a screen reader or Voice Access hears replaces the label text itself
+    // (a description on the field or button would be read beside it) with the same words and the row number.
+    val nameName = stringResource(R.string.template_steps_field_name_numbered, index + 1)
+    val valueName = stringResource(R.string.template_steps_field_value_numbered, index + 1)
+    val removeName = stringResource(R.string.template_steps_remove_field_numbered, index + 1)
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(
                 value = field.name,
                 onValueChange = onNameChange,
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text(text = stringResource(R.string.template_steps_field_name_label)) },
+                label = {
+                    Text(
+                        text = stringResource(R.string.template_steps_field_name_label),
+                        modifier = Modifier.semantics { contentDescription = nameName },
+                    )
+                },
                 isError = nameError != null,
                 supportingText = nameError?.let { { Text(text = stringResource(templateFieldErrorText(it))) } },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
@@ -158,7 +170,12 @@ private fun ExtraFieldCard(
                 value = valueState.shownFor(field.value),
                 onValueChange = { applyTyped(valueState, it, field.value, onValueChange) },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text(text = stringResource(R.string.template_steps_field_value_label)) },
+                label = {
+                    Text(
+                        text = stringResource(R.string.template_steps_field_value_label),
+                        modifier = Modifier.semantics { contentDescription = valueName },
+                    )
+                },
                 isError = valueError != null,
                 supportingText = valueError?.let { { Text(text = stringResource(templateFieldErrorText(it))) } },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
@@ -176,7 +193,10 @@ private fun ExtraFieldCard(
                 onInsert = { chip -> insertToken(valueState, field.value, chip.token, onValueChange) },
             )
             TextButton(onClick = onRemove) {
-                Text(text = stringResource(R.string.template_steps_remove_field))
+                Text(
+                    text = stringResource(R.string.template_steps_remove_field),
+                    modifier = Modifier.semantics { contentDescription = removeName },
+                )
             }
         }
     }
