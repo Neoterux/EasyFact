@@ -215,17 +215,20 @@ class TemplateEditorViewModel internal constructor(
     ) { model ->
         model.editInput { input ->
             input.copy(creditTerm = if (enabled) input.creditTerm ?: CreditTermSetting(0) else null)
-        }
+        }.let { if (enabled) it else it.copy(stepCreditOverflow = null) }
     }
 
-    /** The credit term's days; only digits are kept, at most four (the term is 1..9999 days). */
+    /**
+     * The credit term's days; only digits are kept, and every one of them, so a paste is never cut to a different
+     * term. Only digits too long for an Int are stored as [CREDIT_DAYS_UNREPRESENTABLE], with the typed text kept
+     * on the model so it is shown back as typed; the save refuses any value outside 1..9999.
+     */
     fun onCreditDaysChange(raw: String) {
-        val text = raw.filter { it in '0'..'9' }.take(CREDIT_DAYS_DIGITS)
-        edit(texts = { it.copy(creditDaysText = text) }) { model ->
-            model.editInput { input ->
-                if (input.creditTerm == null) input else input.copy(creditTerm = CreditTermSetting(text.toIntOrNull() ?: 0))
-            }
-        }
+        val text = raw.filter { it in '0'..'9' }
+        val parsed = text.toIntOrNull()
+        val days = if (text.isEmpty()) 0 else parsed ?: CREDIT_DAYS_UNREPRESENTABLE
+        val overflow = if (text.isNotEmpty() && parsed == null) text else null
+        edit(texts = { it.copy(creditDaysText = text) }) { model -> model.withCreditDays(days, overflow) }
     }
 
     fun addField() = edit { it.addField() }
@@ -495,7 +498,7 @@ class TemplateEditorViewModel internal constructor(
         }
 
     private fun creditTextOf(model: EditorModel): String =
-        model.stepEdit.creditTerm?.days?.takeIf { it > 0 }?.toString().orEmpty()
+        model.stepCreditOverflow ?: model.stepEdit.creditTerm?.days?.takeIf { it > 0 }?.toString().orEmpty()
 
     /** Applies [transform] and then brings the customer-derived parts of the state in line with the model. */
     private fun update(transform: (TemplateEditorUiState) -> TemplateEditorUiState) {
@@ -529,6 +532,6 @@ class TemplateEditorViewModel internal constructor(
 
     private companion object {
         const val TAG = "TemplateEditor"
-        const val CREDIT_DAYS_DIGITS = 4
+        const val CREDIT_DAYS_UNREPRESENTABLE = Int.MAX_VALUE
     }
 }

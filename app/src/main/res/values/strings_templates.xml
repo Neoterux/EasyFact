@@ -60,6 +60,7 @@
     </plurals>
     <string name="templates_overview_extra_join">%1$s - %2$s</string>
     <string name="templates_overview_extra_none">Ninguno</string>
+    <string name="templates_overview_credit_typed">A %1$s días</string>
     <string name="templates_overview_preview_hint">Vea cómo saldrá en un mes</string>
 
     <!-- Overview actions and notices -->

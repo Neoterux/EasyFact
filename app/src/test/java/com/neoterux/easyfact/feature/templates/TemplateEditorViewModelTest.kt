@@ -27,6 +27,7 @@ import com.neoterux.easyfact.data.repository.CustomerRepository
 import com.neoterux.easyfact.data.repository.TemplateRig
 import com.neoterux.easyfact.data.repository.line
 import com.neoterux.easyfact.data.repository.templateInput
+import com.neoterux.easyfact.feature.templates.domain.EditorModel
 import com.neoterux.easyfact.feature.templates.domain.EditorStep
 import com.neoterux.easyfact.feature.templates.domain.ExtraField
 import com.neoterux.easyfact.feature.templates.domain.OverviewRow
@@ -36,6 +37,8 @@ import com.neoterux.easyfact.feature.templates.domain.TemplateSaveError
 import com.neoterux.easyfact.feature.templates.domain.TemplateStrategy
 import com.neoterux.easyfact.feature.templates.ui.CustomerChoice
 import com.neoterux.easyfact.feature.templates.ui.EditorFailure
+import com.neoterux.easyfact.feature.templates.ui.OverviewDetail
+import com.neoterux.easyfact.feature.templates.ui.OverviewRows
 import com.neoterux.easyfact.feature.templates.ui.TemplateEditorEvent
 import com.neoterux.easyfact.feature.templates.ui.TemplateEditorTarget
 import com.neoterux.easyfact.feature.templates.ui.TemplateEditorUiState
@@ -607,6 +610,76 @@ class TemplateEditorViewModelTest {
         model.save()
         assertNull(model.uiState.first { !it.saving }.failure)
         assertEquals(30, rig.repository.get(id)!!.creditTerm!!.days)
+    }
+
+    @Test
+    fun pastedCreditDaysBeyondFourDigitsAreKeptAndRefusedNeverCutToAValidTerm() = runTest {
+        val id = storedTemplate(rig.customer())
+        val storedTerm = rig.repository.get(id)!!.creditTerm
+        val model = viewModel(editing(id))
+        model.settled()
+
+        model.openStep(EditorStep.PAYMENT)
+        model.onCreditToggle(true)
+        for (pasted in listOf("12345", (Int.MAX_VALUE.toLong() + 1).toString(), "99999999999999999999")) {
+            model.onCreditDaysChange(pasted)
+            assertEquals("every pasted digit is kept", pasted, model.uiState.value.creditDaysText)
+            val days = model.uiState.value.model!!.stepEdit.creditTerm!!.days
+            assertTrue("\"$pasted\" is never stored as a valid term, got $days", days !in 1..9999)
+            model.applyStep()
+            val overview = model.uiState.value.model!!
+            assertEquals("the overview payment row shows what was typed", pasted, shownCreditDays(overview))
+            model.save()
+            val refused = model.uiState.first { !it.saving }
+            assertEquals(listOf<TemplateFieldError>(TemplateFieldError.CreditTermOutOfRange), refused.fieldErrors)
+            assertEquals("a refused save stores nothing", storedTerm, rig.repository.get(id)!!.creditTerm)
+            model.openStep(EditorStep.PAYMENT)
+            assertEquals("reopening the step shows what was typed", pasted, model.uiState.value.creditDaysText)
+        }
+        model.onCreditDaysChange("9999")
+        assertEquals(9999, model.uiState.value.model!!.stepEdit.creditTerm!!.days)
+        model.applyStep()
+        assertNull("a representable value drops the typed overflow", overviewPayment(model.uiState.value.model!!).creditDaysTyped)
+        assertEquals(9999, overviewPayment(model.uiState.value.model!!).creditDays)
+    }
+
+    /** The days the overview payment row shows: the typed digits when they overflow, else the number. */
+    private fun shownCreditDays(model: EditorModel): String? =
+        overviewPayment(model).let { it.creditDaysTyped ?: it.creditDays?.toString() }
+
+    private fun overviewPayment(model: EditorModel): OverviewDetail.Payment =
+        OverviewRows.build(model, null, null).first { it.row == OverviewRow.PAYMENT }.detail as OverviewDetail.Payment
+
+    @Test
+    fun anUnappliedCreditOverflowIsDroppedOnDiscardAndATogglePastItClearsTheText() = runTest {
+        val id = storedTemplate(rig.customer())
+        val model = viewModel(editing(id))
+        model.settled()
+
+        model.openStep(EditorStep.PAYMENT)
+        model.onCreditToggle(true)
+        model.onCreditDaysChange("30")
+        model.applyStep()
+
+        model.openStep(EditorStep.PAYMENT)
+        model.onCreditDaysChange("99999999999999999999")
+        assertEquals("99999999999999999999", model.uiState.value.creditDaysText)
+
+        model.discardStep()
+        assertEquals(EditorStep.OVERVIEW, model.uiState.value.model!!.step)
+        assertNull("an unapplied overflow is not on the overview", overviewPayment(model.uiState.value.model!!).creditDaysTyped)
+
+        model.openStep(EditorStep.PAYMENT)
+        assertEquals("reopening the step shows the applied days", "30", model.uiState.value.creditDaysText)
+        assertNull(overviewPayment(model.uiState.value.model!!).creditDaysTyped)
+
+        model.onCreditToggle(false)
+        assertEquals("", model.uiState.value.creditDaysText)
+        model.onCreditToggle(true)
+        assertEquals("a toggle back on starts with no days typed", "", model.uiState.value.creditDaysText)
+        assertNull(model.uiState.value.model!!.stepCreditOverflow)
+        model.applyStep()
+        assertNull(overviewPayment(model.uiState.value.model!!).creditDaysTyped)
     }
 
     @Test

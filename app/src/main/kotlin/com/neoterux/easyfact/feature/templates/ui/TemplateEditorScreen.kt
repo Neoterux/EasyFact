@@ -431,7 +431,8 @@ private fun overviewDetailText(detail: OverviewDetail): List<String> = when (det
     is OverviewDetail.ExampleDescription -> listOfNotNull(detail.text.ifEmpty { null })
     is OverviewDetail.Payment -> listOfNotNull(
         stringResource(reviewPaymentLabel(detail.method)),
-        detail.creditDays?.let { pluralStringResource(R.plurals.review_summary_credit, it, it) },
+        detail.creditDaysTyped?.let { stringResource(R.string.templates_overview_credit_typed, it) }
+            ?: detail.creditDays?.let { pluralStringResource(R.plurals.review_summary_credit, it, it) },
     )
     OverviewDetail.NoExtraFields -> listOf(stringResource(R.string.templates_overview_extra_none))
     is OverviewDetail.ExtraFields -> listOf(
@@ -552,6 +553,19 @@ private fun OverviewLumpSumPreview() = PreviewHost(
             saved = null,
             applied = previewInput(strategy = TemplateStrategy.LUMP_SUM, lines = listOf(previewLine(price = null))),
             opened = previewInput(name = ""),
+        ),
+    ),
+)
+
+@EasyFactPreviews
+@Composable
+private fun OverviewCreditOverflowPreview() = PreviewHost(
+    previewState(
+        EditorModel(
+            saved = null,
+            applied = previewInput(credit = CreditTermSetting(Int.MAX_VALUE)),
+            opened = previewInput(name = ""),
+            creditOverflow = "99999999999999999999",
         ),
     ),
 )

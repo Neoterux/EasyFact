@@ -49,6 +49,10 @@ enum class LineGap { CODE, DESCRIPTION, PRICE, IVA }
  * again. [customerHasAddress] and [customerHasPhone] describe the customer in [stepEdit] and size the extra-field
  * budget (D-25).
  *
+ * [creditOverflow] and [stepCreditOverflow] travel beside [applied] and [stepEdit]: the credit days digits the user
+ * typed when they are too long for the term's `Int`, so the field and the overview keep showing what was typed
+ * while the term itself is out of range and a save refuses it. They are `null` for any representable value.
+ *
  * [toString] is a fixed string: the model holds the user's patterns.
  */
 data class EditorModel(
@@ -62,6 +66,8 @@ data class EditorModel(
     val customerHasAddress: Boolean = false,
     val customerHasPhone: Boolean = false,
     val opened: TemplateInput = saved ?: applied,
+    val creditOverflow: String? = null,
+    val stepCreditOverflow: String? = creditOverflow,
 ) {
 
     // --- Readiness ----------------------------------------------------------------------------------------------
@@ -121,7 +127,7 @@ data class EditorModel(
      */
     fun openStep(step: EditorStep, index: Int? = null): EditorModel {
         if (step == EditorStep.OVERVIEW) return discardStep()
-        val base = copy(step = step, stepIndex = null, stepEdit = applied)
+        val base = copy(step = step, stepIndex = null, stepEdit = applied, stepCreditOverflow = creditOverflow)
         return when (step) {
             EditorStep.LINES ->
                 if (applied.strategy == TemplateStrategy.LUMP_SUM) base.lumpSumLine() else base
@@ -143,7 +149,7 @@ data class EditorModel(
      */
     fun applyStep(): EditorModel {
         if (step == EditorStep.OVERVIEW) return this
-        val next = copy(applied = stepEdit)
+        val next = copy(applied = stepEdit, creditOverflow = stepCreditOverflow)
         return when (step) {
             EditorStep.LINE_TEXT -> next.copy(step = EditorStep.LINE_PRICE)
             EditorStep.LINE_PRICE ->
@@ -159,13 +165,25 @@ data class EditorModel(
     /** The open step's back: its edits are dropped, [applied] is unchanged and the overview is shown. */
     fun discardStep(): EditorModel = toOverview()
 
-    private fun toOverview() = copy(step = EditorStep.OVERVIEW, stepIndex = null, stepEdit = applied)
+    private fun toOverview() =
+        copy(step = EditorStep.OVERVIEW, stepIndex = null, stepEdit = applied, stepCreditOverflow = creditOverflow)
 
     // --- Edits (all on the open step) ---------------------------------------------------------------------------
 
     /** Changes [stepEdit] while a step is open; on the overview there is nothing to edit and the model is unchanged. */
     fun editInput(change: (TemplateInput) -> TemplateInput): EditorModel =
         if (step == EditorStep.OVERVIEW) this else copy(stepEdit = change(stepEdit))
+
+    /**
+     * Sets the days of the open step's credit term, if it has one, and the typed digits [overflow] when they do not
+     * fit the term (`null` otherwise). The overflow follows the term: with no term there is none.
+     */
+    fun withCreditDays(days: Int, overflow: String?): EditorModel =
+        if (step == EditorStep.OVERVIEW || stepEdit.creditTerm == null) {
+            this
+        } else {
+            copy(stepEdit = stepEdit.copy(creditTerm = CreditTermSetting(days)), stepCreditOverflow = overflow)
+        }
 
     /** Changes line [index] of [stepEdit]; an index that is not a line leaves the model unchanged. */
     fun editLine(index: Int, change: (LineDefinition) -> LineDefinition): EditorModel = editInput { input ->

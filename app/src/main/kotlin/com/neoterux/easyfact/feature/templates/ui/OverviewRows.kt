@@ -78,8 +78,8 @@ sealed interface OverviewDetail {
         override fun toString(): String = "ExampleDescription(redacted)"
     }
 
-    /** The payment method and, with a credit term, its [creditDays]. */
-    data class Payment(val method: PaymentMethod, val creditDays: Int?) : OverviewDetail
+    /** The payment method and, with a credit term, its [creditDays], or the digits the user [creditDaysTyped] when they are too long to be a number. */
+    data class Payment(val method: PaymentMethod, val creditDays: Int?, val creditDaysTyped: String? = null) : OverviewDetail
 
     /** No extra field. */
     data object NoExtraFields : OverviewDetail
@@ -231,7 +231,11 @@ object OverviewRows {
                 }
             }
             OverviewRow.LINES -> linesDetail(model, preview)
-            OverviewRow.PAYMENT -> OverviewDetail.Payment(applied.paymentMethod, applied.creditTerm?.days)
+            OverviewRow.PAYMENT -> OverviewDetail.Payment(
+                applied.paymentMethod,
+                applied.creditTerm?.days,
+                model.creditOverflow.takeIf { applied.creditTerm != null },
+            )
             OverviewRow.EXTRA_FIELDS ->
                 if (applied.extraFields.isEmpty()) {
                     OverviewDetail.NoExtraFields
