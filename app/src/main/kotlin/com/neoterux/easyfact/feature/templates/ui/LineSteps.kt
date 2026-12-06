@@ -54,6 +54,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.neoterux.easyfact.R
+import com.neoterux.easyfact.core.ui.ButtonLabel
 import com.neoterux.easyfact.core.ui.EasyFactPreviews
 import com.neoterux.easyfact.core.ui.EasyFactTheme
 import com.neoterux.easyfact.core.ui.IvaLabelKind
@@ -348,7 +349,10 @@ fun LinePriceStep(
             Notice(tone = NoticeTone.BLOCKING, text = stringResource(templateFieldErrorText(ivaError)))
         }
         Button(onClick = onApply, enabled = ivaChosen, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            Text(text = stringResource(R.string.template_steps_apply_line))
+            ButtonLabel(
+                text = stringResource(R.string.template_steps_apply_line),
+                reason = if (ivaChosen) null else stringResource(R.string.template_steps_iva_choose_reason),
+            )
         }
         if (!ivaChosen) {
             Text(

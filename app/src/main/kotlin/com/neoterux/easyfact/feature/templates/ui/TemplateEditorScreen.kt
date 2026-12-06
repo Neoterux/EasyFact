@@ -27,9 +27,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +52,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.neoterux.easyfact.R
+import com.neoterux.easyfact.core.ui.BusyLabel
+import com.neoterux.easyfact.core.ui.ButtonLabel
 import com.neoterux.easyfact.core.ui.DiscardChangesDialog
 import com.neoterux.easyfact.core.ui.EasyFactPreviews
 import com.neoterux.easyfact.core.ui.EasyFactScreen
@@ -203,7 +203,7 @@ fun TemplateEditorScreen(state: TemplateEditorUiState, actions: TemplateEditorAc
     ) {
         when {
             state.loadFailed -> Notice(NoticeTone.BLOCKING, stringResource(R.string.templates_load_failed))
-            model == null -> CircularProgressIndicator(modifier = Modifier.size(24.dp))
+            model == null -> BusyLabel()
             else -> EditorStepHost(state, model, actions)
         }
     }
@@ -429,18 +429,27 @@ private fun OverviewContent(
         )
     }
 
+    // The reason is also the button's own description: a disabled button on its own is only read as dimmed.
+    val missingReason = if (model.canSave) {
+        null
+    } else {
+        stringResource(R.string.templates_save_missing, OverviewRows.missingLabels(model).map { stringResource(it) }.joinToString(", "))
+    }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Button(
             onClick = actions.onSave,
             enabled = model.canSave && !state.saving,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         ) {
-            Text(text = stringResource(if (state.saving) R.string.templates_saving else R.string.templates_save_action))
+            ButtonLabel(
+                text = stringResource(if (state.saving) R.string.templates_saving else R.string.templates_save_action),
+                reason = missingReason,
+                status = true,
+            )
         }
-        if (!model.canSave) {
-            val missing = OverviewRows.missingLabels(model).map { stringResource(it) }.joinToString(", ")
+        if (missingReason != null) {
             Text(
-                text = stringResource(R.string.templates_save_missing, missing),
+                text = missingReason,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -455,7 +464,10 @@ private fun OverviewContent(
                 enabled = offer == DuplicateOffer.AVAILABLE && !state.saving,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             ) {
-                Text(text = stringResource(R.string.templates_duplicate_action))
+                ButtonLabel(
+                    text = stringResource(R.string.templates_duplicate_action),
+                    reason = if (offer == DuplicateOffer.SAVE_FIRST) stringResource(R.string.templates_duplicate_save_first) else null,
+                )
             }
             if (offer == DuplicateOffer.SAVE_FIRST) {
                 Text(

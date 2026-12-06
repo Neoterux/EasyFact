@@ -291,14 +291,17 @@ private fun DecimalTextField(
     // Derived from the text on every composition: nothing is remembered, so the field stays stateless.
     val flagged = DecimalInput.isFlagged(value)
     val shownSupportingText = if (flagged) stringResource(R.string.shared_decimal_format_error) else supportingText
+    val fault = isError || flagged
+    // Material alone says "invalid input"; the message under the field is the one a screen reader gets as the error.
     OutlinedTextField(
         value = value,
         onValueChange = { typed -> onValueChange(DecimalInput.filter(typed)) },
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().fieldError(if (fault) shownSupportingText else null),
         label = { Text(label, modifier = labelDescription?.let { name -> Modifier.semantics { contentDescription = name } } ?: Modifier) },
         singleLine = true,
-        isError = isError || flagged,
-        supportingText = shownSupportingText?.let { { Text(it) } },
+        isError = fault,
+        // A fault is read politely when it shows up; a plain hint ("Igual que en septiembre") is not an alert.
+        supportingText = shownSupportingText?.let { { Text(it, modifier = if (fault) Modifier.politeStatus() else Modifier) } },
         prefix = prefix?.let { { Text(it) } },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = imeAction),
         keyboardActions = keyboardActions,

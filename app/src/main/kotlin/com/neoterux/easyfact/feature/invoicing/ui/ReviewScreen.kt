@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.neoterux.easyfact.R
+import com.neoterux.easyfact.core.ui.ButtonLabel
 import com.neoterux.easyfact.core.ui.EasyFactPreviews
 import com.neoterux.easyfact.core.ui.EasyFactScreen
 import com.neoterux.easyfact.core.ui.EasyFactTheme
@@ -57,6 +58,7 @@ import com.neoterux.easyfact.core.ui.NoticeTone
 import com.neoterux.easyfact.core.ui.QuantityField
 import com.neoterux.easyfact.core.ui.ivaLabel
 import com.neoterux.easyfact.core.ui.ivaLabelKind
+import com.neoterux.easyfact.core.ui.mergedRow
 import com.neoterux.easyfact.feature.customers.domain.Customer
 import com.neoterux.easyfact.feature.customers.domain.CustomerIdType
 import com.neoterux.easyfact.feature.invoicing.domain.CommitError
@@ -383,7 +385,8 @@ private fun TotalsCard(model: ReviewModel) {
 
 @Composable
 private fun AmountRow(label: String, amount: String, style: TextStyle) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    // One stop for "Subtotal IVA 0%" and its amount, not one for each.
+    Row(modifier = Modifier.fillMaxWidth().mergedRow(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(text = label, style = style, modifier = Modifier.weight(1f))
         Text(text = amount, style = style, textAlign = TextAlign.End)
     }
@@ -402,14 +405,15 @@ private fun EmitirSection(state: ReviewUiState, lumpSum: Boolean, actions: Revie
         is EmitirState.Disabled -> emitirBlockCopy(emitir.reason, lumpSum)
     }
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val noteText = note?.let { reviewString(it) }
         Button(
             onClick = actions.onIssue,
             enabled = emitir == EmitirState.Enabled && !state.committing,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(text = stringResource(R.string.review_emitir_action))
+            ButtonLabel(text = stringResource(R.string.review_emitir_action), reason = noteText)
         }
-        note?.let { Text(text = reviewString(it), style = MaterialTheme.typography.bodyMedium) }
+        noteText?.let { Text(text = it, style = MaterialTheme.typography.bodyMedium) }
     }
 }
 

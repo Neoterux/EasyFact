@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -57,10 +58,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.error
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -69,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.neoterux.easyfact.R
+import com.neoterux.easyfact.core.ui.BusyLabel
 import com.neoterux.easyfact.core.ui.DiscardChangesDialog
 import com.neoterux.easyfact.core.ui.EasyFactPreviews
 import com.neoterux.easyfact.core.ui.EasyFactScreen
@@ -76,6 +76,9 @@ import com.neoterux.easyfact.core.ui.EasyFactTheme
 import com.neoterux.easyfact.core.ui.Notice
 import com.neoterux.easyfact.core.ui.NoticeTone
 import com.neoterux.easyfact.core.ui.StatusLabel
+import com.neoterux.easyfact.core.ui.fieldError
+import com.neoterux.easyfact.core.ui.mergedRow
+import com.neoterux.easyfact.core.ui.politeStatus
 import com.neoterux.easyfact.data.remote.LookupFailure
 import com.neoterux.easyfact.data.remote.RucRecord
 import com.neoterux.easyfact.feature.customers.domain.CustomerField
@@ -95,6 +98,7 @@ object CustomerFormTags {
     const val TYPE = "customer-form-type"
     const val NUMBER = "customer-form-number"
     const val LOOKUP = "customer-form-lookup"
+    const val LOOKUP_STATUS = "customer-form-lookup-status"
     const val LOOKUP_RETRY = "customer-form-lookup-retry"
     const val NAME = "customer-form-name"
     const val EMAIL = "customer-form-email"
@@ -206,7 +210,7 @@ fun CustomerFormScreen(state: CustomerFormUiState, actions: CustomerFormActions)
     EasyFactScreen(title = stringResource(R.string.customer_form_title), onBack = actions.onBack) {
         when {
             state.loadFailed -> Notice(NoticeTone.BLOCKING, stringResource(R.string.customer_form_load_failed))
-            state.loading -> CircularProgressIndicator(modifier = Modifier.size(24.dp))
+            state.loading -> BusyLabel()
             else -> CustomerFormFields(state, actions)
         }
     }
@@ -323,7 +327,7 @@ private fun CustomerFormFields(state: CustomerFormUiState, actions: CustomerForm
     ) {
         Text(
             text = stringResource(if (state.saving) R.string.customer_form_saving else R.string.customer_form_save),
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            modifier = Modifier.politeStatus(),
         )
     }
 }
@@ -399,13 +403,6 @@ private fun firstInvalidField(state: CustomerFormUiState, fields: FieldFocus): T
     if (CustomerField.NOTES in errors) return fields.notes
     return null
 }
-
-/**
- * The fault as the field's own error semantics. Material only sets the generic "invalid input" there, so a screen
- * reader would not hear which fault it is; the message the user sees under the field is the one it reads.
- */
-private fun Modifier.fieldError(message: String?): Modifier =
-    if (message == null) this else semantics { error(message) }
 
 /** The text of a field fault, with its number when the message has one; `null` when there is no fault. */
 @Composable
@@ -560,42 +557,63 @@ private fun LockedRow(label: Int, value: String) {
  */
 @Composable
 private fun LookupBlock(state: CustomerFormUiState, onRetry: () -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxWidth().testTag(CustomerFormTags.LOOKUP),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        when (val lookup = state.lookup) {
-            LookupState.Waiting -> Unit
-            is LookupState.Running -> Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 3.dp)
-                Text(stringResource(R.string.customer_form_lookup_running), style = MaterialTheme.typography.bodyMedium)
-            }
-            is LookupState.Found -> {
-                StatusLabel(
-                    ItemState.PASS,
-                    stringResource(R.string.customer_form_lookup_found, lookupCheckedDate(lookup.checkedAt)),
-                )
-                lookup.record.taxpayerStatus?.let { status ->
-                    Text(stringResource(R.string.customer_form_lookup_status, status), style = MaterialTheme.typography.bodyMedium)
+    // No spacing on this column: the status node is always there and empty while waiting, and a spaced column would
+    // still leave a gap for it. Each part adds its own 8dp below itself, only when it has something to show.
+    Column(modifier = Modifier.fillMaxWidth().testTag(CustomerFormTags.LOOKUP)) {
+        // One node that is always there, so the change of its text is what a screen reader announces, politely and
+        // once: the progress line, the result, or the failure with its reason. The retry button stays its own stop.
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = if (state.lookup is LookupState.Waiting) 0.dp else 8.dp)
+                .mergedRow()
+                .politeStatus()
+                .testTag(CustomerFormTags.LOOKUP_STATUS),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            when (val lookup = state.lookup) {
+                LookupState.Waiting -> Unit
+                is LookupState.Running -> Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(24.dp).clearAndSetSemantics {}, strokeWidth = 3.dp)
+                    Text(stringResource(R.string.customer_form_lookup_running), style = MaterialTheme.typography.bodyMedium)
                 }
-            }
-            is LookupState.Failed -> {
-                StatusLabel(ItemState.NOT_CHECKED, stringResource(R.string.customer_form_lookup_failed))
-                Text(stringResource(lookupFailureText(lookup.reason)), style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = onRetry, enabled = !state.saving, modifier = Modifier.testTag(CustomerFormTags.LOOKUP_RETRY)) {
-                    Text(stringResource(R.string.customer_form_lookup_retry))
+                is LookupState.Found -> {
+                    StatusLabel(
+                        ItemState.PASS,
+                        stringResource(R.string.customer_form_lookup_found, lookupCheckedDate(lookup.checkedAt)),
+                    )
+                    lookup.record.taxpayerStatus?.let { status ->
+                        Text(stringResource(R.string.customer_form_lookup_status, status), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                is LookupState.Failed -> {
+                    StatusLabel(ItemState.NOT_CHECKED, stringResource(R.string.customer_form_lookup_failed))
+                    Text(stringResource(lookupFailureText(lookup.reason)), style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }
+        if (state.lookup is LookupState.Failed) {
+            TextButton(
+                onClick = onRetry,
+                enabled = !state.saving,
+                modifier = Modifier.padding(bottom = if (state.warnings.isEmpty()) 0.dp else 8.dp).testTag(CustomerFormTags.LOOKUP_RETRY),
+            ) {
+                Text(stringResource(R.string.customer_form_lookup_retry))
+            }
+        }
         val checkedOn = state.warningsCheckedAt?.let(::lookupCheckedDate).orEmpty()
-        for (warning in state.warnings) {
-            Notice(
-                NoticeTone.ATTENTION,
-                stringResource(taxpayerWarningText(warning), *taxpayerWarningArgs(warning, checkedOn).toTypedArray()),
-            )
+        if (state.warnings.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (warning in state.warnings) {
+                    Notice(
+                        NoticeTone.ATTENTION,
+                        stringResource(taxpayerWarningText(warning), *taxpayerWarningArgs(warning, checkedOn).toTypedArray()),
+                    )
+                }
+            }
         }
     }
 }

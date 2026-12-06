@@ -55,6 +55,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.neoterux.easyfact.R
+import com.neoterux.easyfact.core.ui.ButtonLabel
 import com.neoterux.easyfact.core.ui.EasyFactPreviews
 import com.neoterux.easyfact.core.ui.EasyFactTheme
 import com.neoterux.easyfact.core.ui.MonthSwitcher
@@ -108,7 +109,10 @@ fun CustomerStep(
                 enabled = chosen,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             ) {
-                Text(text = stringResource(R.string.templates_customer_use))
+                ButtonLabel(
+                    text = stringResource(R.string.templates_customer_use),
+                    reason = if (chosen) null else stringResource(R.string.templates_overview_customer_prompt),
+                )
             }
             if (!chosen) {
                 Text(
@@ -213,7 +217,10 @@ fun NameTypeStep(
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Button(onClick = onUse, enabled = ready, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                Text(text = stringResource(R.string.templates_name_type_use))
+                ButtonLabel(
+                    text = stringResource(R.string.templates_name_type_use),
+                    reason = if (ready) null else stringResource(R.string.templates_overview_name_type_prompt),
+                )
             }
             if (!ready) {
                 Text(

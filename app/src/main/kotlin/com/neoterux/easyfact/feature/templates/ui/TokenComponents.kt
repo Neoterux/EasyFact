@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
@@ -44,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.neoterux.easyfact.R
 import com.neoterux.easyfact.core.ui.EasyFactPreviews
 import com.neoterux.easyfact.core.ui.EasyFactTheme
+import com.neoterux.easyfact.core.ui.mergedRow
 import com.neoterux.easyfact.feature.templates.domain.PreviewItem
 import com.neoterux.easyfact.invoicing.placeholder.BillingPeriod
 import com.neoterux.easyfact.invoicing.placeholder.PlaceholderContext
@@ -148,7 +150,8 @@ fun TokenPreview(item: PreviewItem, modifier: Modifier = Modifier) {
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // One unit: the resolved text and the unknown-token lines are read together, not as separate stops.
+        Column(modifier = Modifier.padding(12.dp).mergedRow(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 text = if (item.text.isEmpty()) {
                     stringResource(R.string.template_steps_preview_empty)
@@ -182,7 +185,15 @@ internal fun UnknownTokenLine(name: String, modifier: Modifier = Modifier) {
                 stringResource(R.string.template_steps_unknown_token, "{$name}")
             },
             style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.weight(1f),
+            // Braces are read as "left brace" or skipped; the token is spoken as its name.
+            modifier = Modifier.weight(1f).then(
+                if (name.isEmpty()) {
+                    Modifier
+                } else {
+                    val spoken = stringResource(R.string.template_steps_unknown_token, name)
+                    Modifier.semantics { contentDescription = spoken }
+                },
+            ),
         )
     }
 }

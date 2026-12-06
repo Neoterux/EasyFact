@@ -23,6 +23,12 @@
     <string name="shared_iva_exempt">Exento de IVA</string>
     <string name="shared_iva_unavailable">IVA no disponible</string>
 
+    <!-- A button's name followed by why it is unavailable, spoken as one phrase -->
+    <string name="shared_button_with_reason">%1$s. %2$s</string>
+
+    <!-- Loading -->
+    <string name="shared_loading">Cargando...</string>
+
     <!-- Decimal fields -->
     <string name="shared_decimal_format_error">Escriba el valor con hasta dos decimales, por ejemplo 12,50.</string>
 </resources>
