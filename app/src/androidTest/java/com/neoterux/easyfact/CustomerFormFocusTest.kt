@@ -23,7 +23,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -33,6 +37,9 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.test.platform.app.InstrumentationRegistry
 import com.neoterux.easyfact.core.ui.EasyFactTheme
 import com.neoterux.easyfact.feature.customers.domain.CustomerField
@@ -84,7 +91,7 @@ class CustomerFormFocusTest {
 
     /**
      * Pinned to touch mode, as a person tapping the screen is. Outside it the platform hands focus back by itself
-     * after a clear, and a refusal then shows two lose-and-regain cycles (a known gap, G16).
+     * after a clear, and a refusal then shows two lose-and-regain cycles (G16 has its own non-touch test below).
      */
     @Before
     fun touchMode() {
@@ -190,6 +197,145 @@ class CustomerFormFocusTest {
         composeRule.onNodeWithTag(CustomerFormTags.NUMBER).assertIsFocused()
         // A node that keeps focus fires no event and TalkBack stays silent; it must have lost it and got it back.
         assertEquals(listOf(false, true), formFocus)
+    }
+
+    /**
+     * G16: outside touch mode (keyboard or D-pad input) the platform hands focus to the first focusable node after a
+     * clear, so a refusal on the field that already holds focus used to visit another node (the back button) before
+     * landing on the field again: two focus announcements. The check is frame by frame, on the semantics that TalkBack
+     * reads: the field loses focus once, nothing else ever holds it, and the field gets it back.
+     */
+    @Test
+    fun outsideTouchModeASecondRefusalOnTheFocusedFieldLosesAndRegainsFocusOnceAndNoOtherNodeEverHoldsIt() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        try {
+            instrumentation.setInTouchMode(false)
+            var state by mutableStateOf(CustomerFormUiState(dirty = true))
+            lateinit var owner: RootForTest
+            composeRule.setContent {
+                owner = LocalView.current as RootForTest
+                EasyFactTheme { CustomerFormScreen(state = state, actions = CustomerFormActions.None) }
+            }
+            state = invalid.refused()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(CustomerFormTags.NUMBER).assertIsFocused()
+
+            // Frame by frame, so a focus that is lost and regained within one frame cannot hide.
+            composeRule.mainClock.autoAdvance = false
+            val holders = mutableListOf<String>()
+            fun sample() {
+                composeRule.runOnUiThread {
+                    val focused = owner.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true)
+                        .filter { it.config.getOrNull(SemanticsProperties.Focused) == true }
+                    val who = if (focused.isEmpty()) {
+                        "nothing"
+                    } else {
+                        focused.joinToString { it.config.getOrNull(SemanticsProperties.TestTag) ?: "untagged:${it.config.getOrNull(SemanticsProperties.ContentDescription)}" }
+                    }
+                    if (holders.lastOrNull() != who) holders += who
+                }
+            }
+            sample()
+            state = state.refused()
+            repeat(10) {
+                composeRule.mainClock.advanceTimeByFrame()
+                sample()
+            }
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag(CustomerFormTags.NUMBER).assertIsFocused()
+            assertEquals(
+                "who held focus, frame by frame: $holders",
+                listOf(CustomerFormTags.NUMBER, "nothing", CustomerFormTags.NUMBER),
+                holders,
+            )
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+            instrumentation.setInTouchMode(true)
+        }
+    }
+
+    /**
+     * Every field sits inside a focus wrapper (the holder behind G16), so the IME Next action, a 2D search, must still
+     * walk the form in screen order, in and out of touch mode. A regression guard: it passes without the G16 wrapper too.
+     */
+    private fun walkTheFormWithTheImeNextAction(touch: Boolean) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        try {
+            instrumentation.setInTouchMode(touch)
+            show(CustomerFormUiState(dirty = true))
+            val order = listOf(
+                CustomerFormTags.NUMBER, CustomerFormTags.NAME, CustomerFormTags.EMAIL,
+                CustomerFormTags.ADDRESS, CustomerFormTags.PHONE, CustomerFormTags.NOTES,
+            )
+            composeRule.onNodeWithTag(order.first()).performClick()
+            composeRule.onNodeWithTag(order.first()).assertIsFocused()
+            order.zipWithNext().forEach { (from, to) ->
+                composeRule.onNodeWithTag(from).performImeAction()
+                composeRule.waitForIdle()
+                if (!touch && from == CustomerFormTags.EMAIL) {
+                    // A button takes focus outside touch mode, so "add another email" is a real stop on the way down.
+                    composeRule.onNodeWithTag(CustomerFormTags.EXTRA_ADD).assertIsFocused()
+                    composeRule.onNodeWithTag(CustomerFormTags.EXTRA_ADD).performKeyInput { pressKey(Key.DirectionDown) }
+                    composeRule.waitForIdle()
+                }
+                composeRule.onNodeWithTag(to).assertIsFocused()
+            }
+        } finally {
+            instrumentation.setInTouchMode(true)
+        }
+    }
+
+    @Test
+    fun theImeNextActionWalksTheFieldsInScreenOrderInTouchMode() = walkTheFormWithTheImeNextAction(touch = true)
+
+    @Test
+    fun theImeNextActionWalksTheFieldsInScreenOrderOutsideTouchMode() = walkTheFormWithTheImeNextAction(touch = false)
+
+    @Test
+    fun aTabKeyMovesFocusFromTheNumberToTheNextFieldOutsideTouchMode() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        try {
+            instrumentation.setInTouchMode(false)
+            show(CustomerFormUiState(dirty = true))
+            composeRule.onNodeWithTag(CustomerFormTags.NUMBER).performClick()
+            composeRule.onNodeWithTag(CustomerFormTags.NUMBER).assertIsFocused()
+
+            composeRule.onNodeWithTag(CustomerFormTags.NUMBER).performKeyInput { pressKey(Key.Tab) }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag(CustomerFormTags.NAME).assertIsFocused()
+        } finally {
+            instrumentation.setInTouchMode(true)
+        }
+    }
+
+    /** The fault the screen was aiming at is gone by the time the frame ends: focus must come back to a real field, not rest on the holder. */
+    @Test
+    fun outsideTouchModeARefusalWhoseFaultsVanishDuringTheFrameGivesFocusBackToTheField() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        try {
+            instrumentation.setInTouchMode(false)
+            var state by mutableStateOf(CustomerFormUiState(dirty = true))
+            composeRule.setContent { EasyFactTheme { CustomerFormScreen(state = state, actions = CustomerFormActions.None) } }
+            state = invalid.refused()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(CustomerFormTags.NUMBER).assertIsFocused()
+
+            composeRule.mainClock.autoAdvance = false
+            state = state.refused()
+            composeRule.mainClock.advanceTimeByFrame()
+            state = state.copy(errors = emptyMap())
+            repeat(6) { composeRule.mainClock.advanceTimeByFrame() }
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag(CustomerFormTags.NUMBER).assertIsFocused()
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+            instrumentation.setInTouchMode(true)
+        }
     }
 
     @Test

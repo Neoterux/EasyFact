@@ -53,9 +53,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -332,14 +336,24 @@ private fun CustomerFormFields(state: CustomerFormUiState, actions: CustomerForm
     }
 }
 
-/** A field's focus requester and whether the field holds focus now; the screen needs both to refocus well. */
+/**
+ * A field's focus requester and whether the field holds focus now; the screen needs both to refocus well. [holder] is
+ * a focus target wrapped around the field that can take focus only while [holding]: the place focus rests for one
+ * frame when the field has to lose it and regain it outside touch mode (see [FocusFirstInvalidOnRefusedSave]).
+ */
 private class TrackedFocus {
     val requester = FocusRequester()
+    val holder = FocusRequester()
     var focused = false
+    var holding by mutableStateOf(false)
 }
 
 private fun Modifier.tracked(field: TrackedFocus): Modifier =
-    focusRequester(field.requester).onFocusChanged { field.focused = it.hasFocus }
+    focusProperties { canFocus = field.holding }
+        .focusRequester(field.holder)
+        .focusTarget()
+        .focusRequester(field.requester)
+        .onFocusChanged { field.focused = it.hasFocus }
 
 /** The tracked focus of each field that can fail on a save. The extra email ones are created on demand, one per row. */
 private class FieldFocus {
@@ -356,32 +370,64 @@ private class FieldFocus {
 
 /**
  * Moves focus to the first invalid field, in screen order, each time a save is refused ([CustomerFormUiState.failedSaves]
- * grew). Focus lands on the field itself, so TalkBack, which follows input focus, reads it with its error. Focus moving
- * from another field keeps the keyboard up. Only when the target already holds focus, which fires no event, is focus
- * cleared and given back one frame later, so the user hears the field again on every refusal. The count the screen
- * starts with is the form's history, not news, so a screen that is composed again never moves focus. The handled
- * count is saveable, so a refusal that lands while the screen is being rebuilt (a rotation mid-save) still moves focus.
+ * grew). Focus lands on the field itself, so TalkBack, which follows input focus, reads it with its error. Focus
+ * moving from another field keeps the keyboard up. Only when the target already holds focus, which fires no event, is
+ * focus taken off it and given back one frame later, so the user hears the field again on every refusal.
+ *
+ * How focus is taken off depends on the input mode. By touch, [androidx.compose.ui.focus.FocusManager.clearFocus] is
+ * enough. Outside touch mode (keyboard, D-pad) the platform answers a clear by handing focus to the first focusable
+ * node on the screen, the back button, so the user would hear that node and then the field. There focus rests on the
+ * field's own [TrackedFocus.holder] for the frame instead, which has no semantics and is not reachable by traversal,
+ * and the field then takes it back.
+ *
+ * The count the screen starts with is the form's history, not news, so a screen that is composed again never moves
+ * focus. The handled count is saveable, so a refusal that lands while the screen is being rebuilt (a rotation
+ * mid-save) still moves focus.
  */
 @Composable
 private fun FocusFirstInvalidOnRefusedSave(state: CustomerFormUiState, fields: FieldFocus) {
     val focus = LocalFocusManager.current
+    val inputMode = LocalInputModeManager.current
     val latest by rememberUpdatedState(state)
     var handled by rememberSaveable { mutableIntStateOf(state.failedSaves) }
     LaunchedEffect(state.failedSaves) {
         if (state.failedSaves == handled) return@LaunchedEffect
         handled = state.failedSaves
         var target = firstInvalidField(state, fields) ?: return@LaunchedEffect
-        if (target.focused) {
-            focus.clearFocus()
-            withFrameNanos { }
-            // The form may have changed during the frame (a row removed); aim again at what is there now.
-            target = firstInvalidField(latest, fields) ?: return@LaunchedEffect
-        }
+        var held: TrackedFocus? = null
+        var handedBack = false
         try {
+            if (target.focused) {
+                if (inputMode.inputMode == InputMode.Touch) {
+                    focus.clearFocus()
+                } else {
+                    held = target
+                    target.holding = true
+                    target.holder.requestFocus()
+                }
+                withFrameNanos { }
+                // The form may have changed during the frame (a row removed); aim again at what is there now. When
+                // nothing is invalid any more, the field that gave up focus takes it back rather than leave it parked.
+                target = firstInvalidField(latest, fields) ?: held ?: return@LaunchedEffect
+            }
+            handedBack = true
             target.requester.requestFocus()
         } catch (@Suppress("SwallowedException") detached: IllegalStateException) {
             // The field left the screen between the choice and the request: nothing to focus.
+        } finally {
+            // Also on cancellation: the holder must neither stay focusable nor keep focus.
+            if (held != null && !handedBack) held.requester.requestFocusOrIgnore()
+            held?.holding = false
         }
+    }
+}
+
+/** Requests focus unless the field has left the screen. */
+private fun FocusRequester.requestFocusOrIgnore() {
+    try {
+        requestFocus()
+    } catch (@Suppress("SwallowedException") detached: IllegalStateException) {
+        // The field is gone; there is nothing to give focus to.
     }
 }
 
