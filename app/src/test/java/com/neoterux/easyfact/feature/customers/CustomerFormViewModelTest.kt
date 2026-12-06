@@ -611,6 +611,36 @@ class CustomerFormViewModelTest {
     }
 
     @Test
+    fun everySaveRefusedOnAFieldCountsOnceSoTheScreenCanMoveFocusAgain() = runTest {
+        val model = viewModel()
+        assertEquals(0, model.uiState.value.failedSaves)
+
+        model.saveAndSettle()
+        assertEquals(1, model.uiState.value.failedSaves)
+
+        // The same fault again is a new refusal: the counter, not the error map, tells the screen to refocus.
+        model.saveAndSettle()
+        assertEquals(2, model.uiState.value.failedSaves)
+    }
+
+    @Test
+    fun aDuplicateRefusalCountsAndAStorageFailureDoesNot() = runTest {
+        existingCustomer()
+        lookup.answer = { LookupResult.Failed(LookupFailure.OFFLINE) }
+        val duplicate = viewModel()
+        duplicate.onNameChange("Typed Customer S.A.")
+        duplicate.typeNumber(ruc)
+        duplicate.onEmailChange("customer@example.com")
+        duplicate.saveAndSettle()
+        assertEquals(1, duplicate.uiState.value.failedSaves)
+
+        val storage = viewModel(saveCustomer = { throw IllegalStateException("storage") })
+        storage.onNameChange("Typed Customer S.A.")
+        storage.saveAndSettle()
+        assertEquals("no field is invalid, so there is nothing to focus", 0, storage.uiState.value.failedSaves)
+    }
+
+    @Test
     fun aStorageExceptionOnSaveBecomesAPlainFailureAndKeepsTheTyping() = runTest {
         val model = viewModel(saveCustomer = { throw IllegalStateException("storage") })
         val events = eventsOf(model)

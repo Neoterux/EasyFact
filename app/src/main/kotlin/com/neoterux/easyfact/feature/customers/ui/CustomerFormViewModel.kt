@@ -474,9 +474,9 @@ class CustomerFormViewModel internal constructor(
                     fields.putIfAbsent(fault.field, fault)
                 }
             }
-            copy(saving = false, errors = fields, extraEmailErrors = rows)
+            copy(saving = false, errors = fields, extraEmailErrors = rows, failedSaves = failedSaves + 1)
         }
-        is CustomerSaveError.DuplicateIdentification -> copy(saving = false, duplicate = error)
+        is CustomerSaveError.DuplicateIdentification -> copy(saving = false, duplicate = error, failedSaves = failedSaves + 1)
         CustomerSaveError.BuiltInIdentityLocked, CustomerSaveError.NotFound -> copy(saving = false, saveFailed = true)
     }
 

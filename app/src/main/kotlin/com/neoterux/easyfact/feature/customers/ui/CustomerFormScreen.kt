@@ -41,17 +41,24 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -209,6 +216,8 @@ private fun CustomerFormFields(state: CustomerFormUiState, actions: CustomerForm
     val focus = LocalFocusManager.current
     val moveDown = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Down) })
     val closeKeyboard = KeyboardActions(onDone = { focus.clearFocus() })
+    val requesters = remember { FieldFocus() }
+    FocusFirstInvalidOnRefusedSave(state, requesters)
 
     if (state.builtIn) {
         LockedRow(R.string.customer_form_type_label, stringResource(idTypeLabel(state.idType)))
@@ -216,24 +225,26 @@ private fun CustomerFormFields(state: CustomerFormUiState, actions: CustomerForm
         LockedRow(R.string.customer_form_name_label, state.legalName)
     } else {
         IdTypePicker(selected = state.idType, enabled = !state.saving, onSelect = actions.onTypeChange)
-        IdentificationField(state, actions.onNumberChange, moveDown)
+        IdentificationField(state, actions.onNumberChange, moveDown, requesters.number)
         if (state.idType == CustomerIdType.RUC) LookupBlock(state, actions.onRetryLookup)
-        NameField(state, actions.onNameChange, moveDown)
+        NameField(state, actions.onNameChange, moveDown, requesters.name)
     }
 
+    val emailMessage = fieldMessage(state.errors[CustomerField.BILLING_EMAIL], state.idType)
     OutlinedTextField(
         value = state.billingEmail,
         onValueChange = actions.onEmailChange,
         readOnly = state.saving,
         label = { Text(stringResource(R.string.customer_form_email_label)) },
-        supportingText = { Text(fieldMessage(state.errors[CustomerField.BILLING_EMAIL], state.idType) ?: stringResource(R.string.customer_form_email_help)) },
-        isError = state.errors[CustomerField.BILLING_EMAIL] != null,
+        supportingText = { Text(emailMessage ?: stringResource(R.string.customer_form_email_help)) },
+        isError = emailMessage != null,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false, imeAction = ImeAction.Next),
         keyboardActions = moveDown,
-        modifier = Modifier.fillMaxWidth().testTag(CustomerFormTags.EMAIL),
+        modifier = Modifier.fillMaxWidth().fieldError(emailMessage).tracked(requesters.email).testTag(CustomerFormTags.EMAIL),
     )
 
+    val extraListFault = fieldMessage(state.errors[CustomerField.EXTRA_EMAIL], state.idType)
     state.extraEmails.forEachIndexed { index, email ->
         ExtraEmailRow(
             index = index,
@@ -242,13 +253,10 @@ private fun CustomerFormFields(state: CustomerFormUiState, actions: CustomerForm
             onChange = { actions.onExtraEmailChange(index, it) },
             onRemove = { actions.onRemoveExtraEmail(index) },
             keyboardActions = moveDown,
-        )
-    }
-    state.errors[CustomerField.EXTRA_EMAIL]?.let { error ->
-        Text(
-            text = fieldMessage(error, state.idType).orEmpty(),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error,
+            focusRequester = requesters.extra(index),
+            // Defensive: the list-wide "too many" fault cannot appear while "add" stops at the maximum. If it ever
+            // does, the last field carries it so it is read with a field.
+            listFault = if (index == state.extraEmails.lastIndex) extraListFault else null,
         )
     }
     if (state.canAddExtraEmail) {
@@ -257,44 +265,47 @@ private fun CustomerFormFields(state: CustomerFormUiState, actions: CustomerForm
         }
     }
 
+    val addressMessage = fieldMessage(state.errors[CustomerField.ADDRESS], state.idType)
     OutlinedTextField(
         value = state.address,
         onValueChange = actions.onAddressChange,
         readOnly = state.saving,
         label = { Text(stringResource(R.string.customer_form_address_label)) },
-        supportingText = fieldMessage(state.errors[CustomerField.ADDRESS], state.idType)?.let { message -> { Text(message) } },
-        isError = state.errors[CustomerField.ADDRESS] != null,
+        supportingText = addressMessage?.let { message -> { Text(message) } },
+        isError = addressMessage != null,
         singleLine = true,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
         keyboardActions = moveDown,
-        modifier = Modifier.fillMaxWidth().testTag(CustomerFormTags.ADDRESS),
+        modifier = Modifier.fillMaxWidth().fieldError(addressMessage).tracked(requesters.address).testTag(CustomerFormTags.ADDRESS),
     )
+    val phoneMessage = fieldMessage(state.errors[CustomerField.PHONE], state.idType)
     OutlinedTextField(
         value = state.phone,
         onValueChange = actions.onPhoneChange,
         readOnly = state.saving,
         label = { Text(stringResource(R.string.customer_form_phone_label)) },
-        supportingText = fieldMessage(state.errors[CustomerField.PHONE], state.idType)?.let { message -> { Text(message) } },
-        isError = state.errors[CustomerField.PHONE] != null,
+        supportingText = phoneMessage?.let { message -> { Text(message) } },
+        isError = phoneMessage != null,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next),
         keyboardActions = moveDown,
-        modifier = Modifier.fillMaxWidth().testTag(CustomerFormTags.PHONE),
+        modifier = Modifier.fillMaxWidth().fieldError(phoneMessage).tracked(requesters.phone).testTag(CustomerFormTags.PHONE),
     )
     for (templateName in state.templateOverflow) {
         Notice(NoticeTone.ATTENTION, stringResource(R.string.customer_form_warning_template_overflow, templateName))
     }
+    val notesMessage = fieldMessage(state.errors[CustomerField.NOTES], state.idType)
     OutlinedTextField(
         value = state.notes,
         onValueChange = actions.onNotesChange,
         readOnly = state.saving,
         label = { Text(stringResource(R.string.customer_form_notes_label)) },
-        supportingText = fieldMessage(state.errors[CustomerField.NOTES], state.idType)?.let { message -> { Text(message) } },
-        isError = state.errors[CustomerField.NOTES] != null,
+        supportingText = notesMessage?.let { message -> { Text(message) } },
+        isError = notesMessage != null,
         minLines = 3,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
         keyboardActions = closeKeyboard,
-        modifier = Modifier.fillMaxWidth().testTag(CustomerFormTags.NOTES),
+        modifier = Modifier.fillMaxWidth().fieldError(notesMessage).tracked(requesters.notes).testTag(CustomerFormTags.NOTES),
     )
 
     if (state.saveFailed) {
@@ -315,6 +326,85 @@ private fun CustomerFormFields(state: CustomerFormUiState, actions: CustomerForm
         )
     }
 }
+
+/** A field's focus requester and whether the field holds focus now; the screen needs both to refocus well. */
+private class TrackedFocus {
+    val requester = FocusRequester()
+    var focused = false
+}
+
+private fun Modifier.tracked(field: TrackedFocus): Modifier =
+    focusRequester(field.requester).onFocusChanged { field.focused = it.hasFocus }
+
+/** The tracked focus of each field that can fail on a save. The extra email ones are created on demand, one per row. */
+private class FieldFocus {
+    val number = TrackedFocus()
+    val name = TrackedFocus()
+    val email = TrackedFocus()
+    private val extras = mutableMapOf<Int, TrackedFocus>()
+    val address = TrackedFocus()
+    val phone = TrackedFocus()
+    val notes = TrackedFocus()
+
+    fun extra(index: Int): TrackedFocus = extras.getOrPut(index) { TrackedFocus() }
+}
+
+/**
+ * Moves focus to the first invalid field, in screen order, each time a save is refused ([CustomerFormUiState.failedSaves]
+ * grew). Focus lands on the field itself, so TalkBack, which follows input focus, reads it with its error. Focus moving
+ * from another field keeps the keyboard up. Only when the target already holds focus, which fires no event, is focus
+ * cleared and given back one frame later, so the user hears the field again on every refusal. The count the screen
+ * starts with is the form's history, not news, so a screen that is composed again never moves focus. The handled
+ * count is saveable, so a refusal that lands while the screen is being rebuilt (a rotation mid-save) still moves focus.
+ */
+@Composable
+private fun FocusFirstInvalidOnRefusedSave(state: CustomerFormUiState, fields: FieldFocus) {
+    val focus = LocalFocusManager.current
+    val latest by rememberUpdatedState(state)
+    var handled by rememberSaveable { mutableIntStateOf(state.failedSaves) }
+    LaunchedEffect(state.failedSaves) {
+        if (state.failedSaves == handled) return@LaunchedEffect
+        handled = state.failedSaves
+        var target = firstInvalidField(state, fields) ?: return@LaunchedEffect
+        if (target.focused) {
+            focus.clearFocus()
+            withFrameNanos { }
+            // The form may have changed during the frame (a row removed); aim again at what is there now.
+            target = firstInvalidField(latest, fields) ?: return@LaunchedEffect
+        }
+        try {
+            target.requester.requestFocus()
+        } catch (@Suppress("SwallowedException") detached: IllegalStateException) {
+            // The field left the screen between the choice and the request: nothing to focus.
+        }
+    }
+}
+
+/** The requester of the first field with a fault, top to bottom as drawn; `null` when no editable field has one. */
+private fun firstInvalidField(state: CustomerFormUiState, fields: FieldFocus): TrackedFocus? {
+    val errors = state.errors
+    if (!state.builtIn) {
+        if (state.duplicate != null || CustomerField.IDENTIFICATION in errors) return fields.number
+        if (CustomerField.LEGAL_NAME in errors) return fields.name
+    }
+    if (CustomerField.BILLING_EMAIL in errors) return fields.email
+    val lastExtra = state.extraEmails.lastIndex
+    for (index in state.extraEmails.indices) {
+        val listFault = index == lastExtra && CustomerField.EXTRA_EMAIL in errors
+        if (index in state.extraEmailErrors || listFault) return fields.extra(index)
+    }
+    if (CustomerField.ADDRESS in errors) return fields.address
+    if (CustomerField.PHONE in errors) return fields.phone
+    if (CustomerField.NOTES in errors) return fields.notes
+    return null
+}
+
+/**
+ * The fault as the field's own error semantics. Material only sets the generic "invalid input" there, so a screen
+ * reader would not hear which fault it is; the message the user sees under the field is the one it reads.
+ */
+private fun Modifier.fieldError(message: String?): Modifier =
+    if (message == null) this else semantics { error(message) }
 
 /** The text of a field fault, with its number when the message has one; `null` when there is no fault. */
 @Composable
@@ -358,7 +448,12 @@ private fun IdTypePicker(selected: CustomerIdType, enabled: Boolean, onSelect: (
 }
 
 @Composable
-private fun IdentificationField(state: CustomerFormUiState, onChange: (String) -> Unit, keyboardActions: KeyboardActions) {
+private fun IdentificationField(
+    state: CustomerFormUiState,
+    onChange: (String) -> Unit,
+    keyboardActions: KeyboardActions,
+    focusRequester: TrackedFocus,
+) {
     val duplicate = state.duplicate?.let { stringResource(duplicateText(it)) }
     val message = duplicate ?: fieldMessage(state.errors[CustomerField.IDENTIFICATION], state.idType)
     val numeric = state.idType == CustomerIdType.RUC || state.idType == CustomerIdType.CEDULA
@@ -376,12 +471,17 @@ private fun IdentificationField(state: CustomerFormUiState, onChange: (String) -
             imeAction = ImeAction.Next,
         ),
         keyboardActions = keyboardActions,
-        modifier = Modifier.fillMaxWidth().testTag(CustomerFormTags.NUMBER),
+        modifier = Modifier.fillMaxWidth().fieldError(message).tracked(focusRequester).testTag(CustomerFormTags.NUMBER),
     )
 }
 
 @Composable
-private fun NameField(state: CustomerFormUiState, onChange: (String) -> Unit, keyboardActions: KeyboardActions) {
+private fun NameField(
+    state: CustomerFormUiState,
+    onChange: (String) -> Unit,
+    keyboardActions: KeyboardActions,
+    focusRequester: TrackedFocus,
+) {
     val error = fieldMessage(state.errors[CustomerField.LEGAL_NAME], state.idType)
     val source = state.nameSource
     val prefilled = source is NameSource.Prefilled && state.legalName == source.value
@@ -396,7 +496,7 @@ private fun NameField(state: CustomerFormUiState, onChange: (String) -> Unit, ke
         singleLine = true,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
         keyboardActions = keyboardActions,
-        modifier = Modifier.fillMaxWidth().testTag(CustomerFormTags.NAME),
+        modifier = Modifier.fillMaxWidth().fieldError(error).tracked(focusRequester).testTag(CustomerFormTags.NAME),
     )
 }
 
@@ -409,8 +509,11 @@ private fun ExtraEmailRow(
     onChange: (String) -> Unit,
     onRemove: () -> Unit,
     keyboardActions: KeyboardActions,
+    focusRequester: TrackedFocus,
+    listFault: String?,
 ) {
-    val error = fieldMessage(state.extraEmailErrors[index], state.idType)
+    val rowFault = fieldMessage(state.extraEmailErrors[index], state.idType)
+    val error = listOfNotNull(rowFault, listFault).joinToString(" ").ifEmpty { null }
     // The help shows once, under the first extra email; a fault takes the same slot.
     val message = error ?: if (index == 0) stringResource(R.string.customer_form_extra_help) else null
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -424,7 +527,7 @@ private fun ExtraEmailRow(
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false, imeAction = ImeAction.Next),
             keyboardActions = keyboardActions,
-            modifier = Modifier.fillMaxWidth().testTag(CustomerFormTags.extra(index)),
+            modifier = Modifier.fillMaxWidth().fieldError(error).tracked(focusRequester).testTag(CustomerFormTags.extra(index)),
         )
         TextButton(onClick = onRemove, enabled = !state.saving, modifier = Modifier.testTag(CustomerFormTags.extraRemove(index))) {
             Text(stringResource(R.string.customer_form_extra_remove))

@@ -46,6 +46,9 @@ data class CustomerFormTarget(val customerId: Long?)
  * - [templateOverflow] names the templates a typed address or phone would push past the document's entry cap
  *   (D-25); it informs and never blocks.
  * - [builtIn] is consumidor final: type, number and name are read-only.
+ * - [failedSaves] counts the saves refused because a field is invalid (a field fault or a duplicate). It only ever
+ *   grows, so the screen sees a change on every refusal, even when the same field fails twice, and moves focus to
+ *   the first invalid field each time.
  * - [saveFailed] is a storage failure on save; [loadFailed] is a customer that could not be read.
  *
  * [toString] is fixed text: every field is customer data.
@@ -70,6 +73,7 @@ data class CustomerFormUiState(
     val templateOverflow: List<String> = emptyList(),
     val saving: Boolean = false,
     val saveFailed: Boolean = false,
+    val failedSaves: Int = 0,
     val dirty: Boolean = false,
     val loading: Boolean = false,
     val loadFailed: Boolean = false,
