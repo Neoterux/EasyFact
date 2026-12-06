@@ -78,4 +78,49 @@ class TaxpayerWarningsTest {
     fun theActiveStatusConstantIsTheSriWord() {
         assertEquals("ACTIVO", TaxpayerWarnings.ACTIVE_STATUS)
     }
+
+    @Test
+    fun aStatusLosesControlAndFormatCharactersBeforeItIsShown() {
+        val raw = "SUSPEN\u202EDIDO\u0007\u200B"
+        assertEquals(listOf(TaxpayerWarning.Status("SUSPENDIDO")), warnings(raw, null, null))
+        assertEquals(listOf(TaxpayerWarning.Status("A B")), warnings("A\nB", null, null))
+    }
+
+    @Test
+    fun aStatusMadeOnlyOfInvisibleCharactersIsNoWarning() {
+        assertEquals(emptyList<TaxpayerWarning>(), warnings("\u202E\u0000\u200B", null, null))
+    }
+
+    @Test
+    fun anOversizedStatusIsCutAtTheStoredCap() {
+        val shown = warnings("X".repeat(10_000), null, null).single() as TaxpayerWarning.Status
+        assertEquals(TaxpayerWarnings.MAX_LOOKUP_TEXT, shown.value.length)
+        assertEquals(200, TaxpayerWarnings.MAX_LOOKUP_TEXT)
+    }
+
+    @Test
+    fun theStoredTextAndTheShownStatusAreTheSameValue() {
+        val raw = "  SUS\u202EPENDIDO " + "Y".repeat(500)
+        val shown = (warnings(raw, null, null).single() as TaxpayerWarning.Status).value
+        assertEquals(TaxpayerWarnings.cleanLookupText(raw), shown)
+    }
+
+    @Test
+    fun aCutNeverLeavesALoneSurrogate() {
+        val raw = "X".repeat(TaxpayerWarnings.MAX_LOOKUP_TEXT - 1) + "\uD83D\uDE00"
+        val cleaned = TaxpayerWarnings.cleanLookupText(raw)!!
+        assertEquals(TaxpayerWarnings.MAX_LOOKUP_TEXT - 1, cleaned.length)
+    }
+
+    @Test
+    fun aSpanishStatusWithAccentsAndADashPassesThroughUnchanged() {
+        val status = "SUSPENSI\u00D3N TEMPORAL \u2013 A\u00D1O"
+        assertEquals(listOf(TaxpayerWarning.Status(status)), warnings(status, null, null))
+    }
+
+    @Test
+    fun supplementaryFormatCharactersAreRemoved() {
+        val raw = "\uDB40\uDC01SUS\uDB40\uDC41PENDIDO\uD834\uDD73"
+        assertEquals("SUSPENDIDO", TaxpayerWarnings.cleanLookupText(raw))
+    }
 }

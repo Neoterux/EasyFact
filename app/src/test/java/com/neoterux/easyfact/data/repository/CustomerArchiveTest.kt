@@ -233,6 +233,17 @@ class CustomerArchiveTest {
     }
 
     @Test
+    fun recordLookupStoresCleanedFlagsAndStatus() = runTest {
+        val repository = repositoryAt(october5)
+        val id = newCustomer(repository)
+        val at = Instant.parse("2026-10-01T10:00:00Z")
+
+        repository.recordLookup(id, RucRecord("ruc", null, "SUS\u202EPENDIDO", "N\u0007O", "\uDB40\uDC01S\u200BI"), at)
+
+        assertEquals(TaxpayerLookup("SUSPENDIDO", "NO", "SI", at), repository.observe(id).first()!!.lookup)
+    }
+
+    @Test
     fun theLookupNeverStoresTheTaxpayerName() = runTest {
         val repository = repositoryAt(october5)
         val id = newCustomer(repository)

@@ -30,6 +30,7 @@ import com.neoterux.easyfact.feature.customers.domain.CustomerInput
 import com.neoterux.easyfact.feature.customers.domain.CustomerSaveError
 import com.neoterux.easyfact.feature.customers.domain.CustomerValidator
 import com.neoterux.easyfact.feature.customers.domain.TaxpayerLookup
+import com.neoterux.easyfact.feature.customers.domain.TaxpayerWarnings
 import com.neoterux.easyfact.invoicing.billing.DefaultPeriod
 import com.neoterux.easyfact.invoicing.result.Outcome
 import java.time.Clock
@@ -242,7 +243,7 @@ class CustomerRepository @Inject constructor(
             input.identification.trim() != existing.identification ||
             input.legalName.trim() != existing.legalName
 
-    private fun storableLookupText(raw: String?): String? = raw?.trim()?.take(MAX_LOOKUP_TEXT)?.takeIf { it.isNotEmpty() }
+    private fun storableLookupText(raw: String?): String? = TaxpayerWarnings.cleanLookupText(raw)
 
     private fun newRow(cleaned: CustomerInput, now: Long) = CustomerEntity(
         identificationType = cleaned.idType.code,
@@ -315,6 +316,6 @@ class CustomerRepository @Inject constructor(
         const val CONSUMIDOR_FINAL_NAME = "CONSUMIDOR FINAL"
 
         /** The longest lookup status or flag text kept: the strings come from an untrusted service. */
-        const val MAX_LOOKUP_TEXT = 200
+        const val MAX_LOOKUP_TEXT = TaxpayerWarnings.MAX_LOOKUP_TEXT
     }
 }

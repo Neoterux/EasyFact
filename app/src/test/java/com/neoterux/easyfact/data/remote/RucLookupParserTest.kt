@@ -180,4 +180,17 @@ class RucLookupParserTest {
     fun aNullRucIsNeverAMatch() {
         assertEquals(failed(LookupFailure.NOT_FOUND), parse("""[{"numeroRuc":null}]"""))
     }
+
+    @Test
+    fun aBidiLadenOversizedStatusIsCleanedAndCappedAtTheParseBoundary() {
+        val status = "\u202E" + "X".repeat(10_000)
+        val body = """[{"numeroRuc":"$ruc","estadoContribuyenteRuc":"$status",""" +
+            """"contribuyenteFantasma":"N\u0007O","transaccionesInexistente":"\u200BNO"}]"""
+
+        val record = foundRecord(parse(body))
+
+        assertEquals("X".repeat(200), record.taxpayerStatus)
+        assertEquals("NO", record.ghostFlag)
+        assertEquals("NO", record.nonexistentTransactionsFlag)
+    }
 }

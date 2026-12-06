@@ -23,7 +23,7 @@ package com.neoterux.easyfact.feature.customers.domain
  */
 sealed interface TaxpayerWarning {
 
-    /** The SRI taxpayer status is not the active one; [value] is the status exactly as the SRI wrote it, trimmed. */
+    /** The SRI taxpayer status is not the active one; [value] is the status as the SRI wrote it, cleaned by [TaxpayerWarnings.cleanLookupText]. */
     data class Status(val value: String) : TaxpayerWarning
 
     /** The SRI marks the taxpayer as a ghost taxpayer. */
@@ -39,25 +39,53 @@ sealed interface TaxpayerWarning {
  * The status and both flags are text, compared as text. The status is never mapped onto a closed set of known
  * statuses and a flag is never read as a two-valued switch: the SRI documents neither the status vocabulary
  * nor the flag wire format (research assumption A3), so anything unexpected must surface rather than be
- * guessed away. The status is shown verbatim, so whatever the SRI says reaches the person unchanged.
+ * guessed away. The status is shown as written apart from cleaning: control and format characters are removed and the length is capped, so whatever readable text the SRI sends reaches the person.
  */
 object TaxpayerWarnings {
 
     /** The one status that is not a warning. */
     const val ACTIVE_STATUS = "ACTIVO"
 
+    /** The longest lookup text that is shown or stored, in UTF-16 code units. */
+    const val MAX_LOOKUP_TEXT = 200
+
     private const val CLEAR_FLAG = "NO"
+
+    /**
+     * Makes a string from the untrusted SRI lookup safe to show and to store: tab, CR and LF become spaces, every
+     * other control character and every format character (bidirectional overrides, zero-width space, byte-order
+     * mark) is dropped, the ends are trimmed and the result is cut at [MAX_LOOKUP_TEXT] without splitting a
+     * surrogate pair. Returns `null` when nothing is left. The form and the store both use it, so they agree.
+     */
+    fun cleanLookupText(raw: String?): String? {
+        if (raw == null) return null
+        val out = StringBuilder(minOf(raw.length, MAX_LOOKUP_TEXT + 2))
+        var i = 0
+        while (i < raw.length && out.length <= MAX_LOOKUP_TEXT) {
+            val cp = raw.codePointAt(i)
+            i += Character.charCount(cp)
+            when {
+                cp == '\t'.code || cp == '\r'.code || cp == '\n'.code -> out.append(' ')
+                Character.isISOControl(cp) || Character.getType(cp) == Character.FORMAT.toInt() -> Unit
+                else -> out.appendCodePoint(cp)
+            }
+        }
+        var end = minOf(out.length, MAX_LOOKUP_TEXT)
+        if (end > 0 && Character.isHighSurrogate(out[end - 1]) && end < out.length) end--
+        return out.substring(0, end).trim().takeIf { it.isNotEmpty() }
+    }
 
     /**
      * The warnings for one stored lookup, in the fixed order status, ghost, nonexistent transactions.
      *
-     * A status is a warning when, trimmed, it is not [ACTIVE_STATUS] ignoring case; an absent or blank status
+     * A status is a warning when, trimmed, it is not [ACTIVE_STATUS] ignoring case;
+     * the status is first passed through [cleanLookupText]; an absent or blank status
      * says nothing and warns of nothing. A flag is clear only when absent, blank or `NO` ignoring case; any
      * other value warns, which tolerates a wire format that is not exactly `SI` and `NO`.
      */
     fun warningsFor(status: String?, ghostFlag: String?, nonexistentFlag: String?): List<TaxpayerWarning> {
         val warnings = mutableListOf<TaxpayerWarning>()
-        val trimmedStatus = status?.trim().orEmpty()
+        val trimmedStatus = cleanLookupText(status).orEmpty()
         if (trimmedStatus.isNotEmpty() && !trimmedStatus.equals(ACTIVE_STATUS, ignoreCase = true)) {
             warnings += TaxpayerWarning.Status(trimmedStatus)
         }

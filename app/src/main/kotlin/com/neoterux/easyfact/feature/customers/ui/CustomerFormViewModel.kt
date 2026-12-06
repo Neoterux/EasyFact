@@ -384,7 +384,13 @@ class CustomerFormViewModel internal constructor(
             nameSource = if (customer.legalName.isEmpty()) NameSource.Empty else NameSource.Typed,
             lookup = stored?.let {
                 LookupState.Found(
-                    RucRecord(customer.identification, null, it.status, it.ghostFlag, it.nonexistentFlag),
+                    RucRecord(
+                        customer.identification,
+                        null,
+                        TaxpayerWarnings.cleanLookupText(it.status),
+                        TaxpayerWarnings.cleanLookupText(it.ghostFlag),
+                        TaxpayerWarnings.cleanLookupText(it.nonexistentFlag),
+                    ),
                     it.checkedAt,
                 )
             } ?: LookupState.Waiting,

@@ -17,6 +17,7 @@
 
 package com.neoterux.easyfact.data.remote
 
+import com.neoterux.easyfact.feature.customers.domain.TaxpayerWarnings
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
@@ -37,7 +38,8 @@ import kotlinx.serialization.json.JsonPrimitive
  *
  * A record is selected by exact equality of its `numeroRuc` with the queried RUC (D-31). A field that is
  * absent, JSON `null` or blank after trimming is read as absent, which collapses the three "no value" shapes
- * the endpoint is known to use into one. Values are otherwise verbatim: sanitising is the caller's job.
+ * the endpoint is known to use into one. The status and both flags are cleaned and capped here, at the trust boundary, with
+ * [TaxpayerWarnings.cleanLookupText]; other values are verbatim.
  */
 object RucLookupParser {
 
@@ -68,9 +70,9 @@ object RucLookupParser {
             RucRecord(
                 ruc = queriedRuc,
                 legalName = record.text(KEY_LEGAL_NAME),
-                taxpayerStatus = record.text(KEY_STATUS),
-                ghostFlag = record.text(KEY_GHOST),
-                nonexistentTransactionsFlag = record.text(KEY_NONEXISTENT),
+                taxpayerStatus = TaxpayerWarnings.cleanLookupText(record.text(KEY_STATUS)),
+                ghostFlag = TaxpayerWarnings.cleanLookupText(record.text(KEY_GHOST)),
+                nonexistentTransactionsFlag = TaxpayerWarnings.cleanLookupText(record.text(KEY_NONEXISTENT)),
             ),
         )
     }
