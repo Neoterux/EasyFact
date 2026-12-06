@@ -103,12 +103,12 @@ class ConsumidorFinalCustomerTest {
     fun ensureBuiltInNeverOverwritesWhatTheUserSetOnTheRow() = runTest {
         repository.ensureBuiltIn()
         val id = builtIn().id
-        assertTrue(repository.save(editOf(id, email = "buyer@example.com", phone = "022345678")) is Outcome.Ok)
+        assertTrue(repository.save(editOf(id, email = "buyer@example.com", phone = "020000000")) is Outcome.Ok)
 
         repository.ensureBuiltIn()
 
         assertEquals("buyer@example.com", builtIn().billingEmail)
-        assertEquals("022345678", builtIn().phone)
+        assertEquals("020000000", builtIn().phone)
     }
 
     @Test
@@ -129,13 +129,13 @@ class ConsumidorFinalCustomerTest {
         repository.ensureBuiltIn()
         val id = builtIn().id
 
-        val result = repository.save(editOf(id, email = "buyer@example.com", address = "Av. Example 1", phone = "022345678"))
+        val result = repository.save(editOf(id, email = "buyer@example.com", address = "Av. Example 1", phone = "020000000"))
 
         assertEquals(Outcome.Ok(id), result)
         val stored = builtIn()
         assertEquals("buyer@example.com", stored.billingEmail)
         assertEquals("Av. Example 1", stored.address)
-        assertEquals("022345678", stored.phone)
+        assertEquals("020000000", stored.phone)
         assertTrue(stored.builtIn)
         assertEquals(CustomerIdType.CONSUMIDOR_FINAL, stored.idType)
     }

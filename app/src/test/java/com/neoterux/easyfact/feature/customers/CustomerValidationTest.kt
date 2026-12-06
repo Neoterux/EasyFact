@@ -54,7 +54,7 @@ class CustomerValidationTest {
             input(
                 name = "  Café   Test S.A. ",
                 address = "Av.  Example 123",
-                phone = " 022 345 678 ",
+                phone = " 020 000 000 ",
                 notes = "Line one\nline two",
                 email = " customer@example.com ",
                 extras = listOf(" billing@example.com "),
@@ -64,7 +64,7 @@ class CustomerValidationTest {
         assertTrue(errors.isEmpty())
         assertEquals("Café Test S.A.", cleaned.legalName)
         assertEquals("Av. Example 123", cleaned.address)
-        assertEquals("022 345 678", cleaned.phone)
+        assertEquals("020 000 000", cleaned.phone)
         assertEquals("Line one line two", cleaned.notes)
         assertEquals("customer@example.com", cleaned.billingEmail)
         assertEquals(listOf("billing@example.com"), cleaned.extraEmails)

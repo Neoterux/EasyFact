@@ -165,8 +165,8 @@ class CustomerStoreTest {
     fun editingACustomerKeepsItsOwnIdentificationWithoutADuplicateRefusal() = runTest {
         val id = saved(input())
 
-        assertTrue(repository.save(input(id = id, phone = "022345678")) is Outcome.Ok)
-        assertEquals("022345678", repository.observe(id).first()!!.phone)
+        assertTrue(repository.save(input(id = id, phone = "020000000")) is Outcome.Ok)
+        assertEquals("020000000", repository.observe(id).first()!!.phone)
     }
 
     @Test
