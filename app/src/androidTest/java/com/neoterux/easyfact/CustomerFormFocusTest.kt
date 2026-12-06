@@ -49,6 +49,7 @@ import com.neoterux.easyfact.invoicing.identification.IdentificationVerdict
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 
@@ -80,6 +81,15 @@ class CustomerFormFocusTest {
         InstrumentationRegistry.getInstrumentation().targetContext.getString(id, *args)
 
     private val hasError = SemanticsMatcher.keyIsDefined(SemanticsProperties.Error)
+
+    /**
+     * Pinned to touch mode, as a person tapping the screen is. Outside it the platform hands focus back by itself
+     * after a clear, and a refusal then shows two lose-and-regain cycles (a known gap, G16).
+     */
+    @Before
+    fun touchMode() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+    }
 
     /** Whether the form as a whole held focus, each time that changed: a field that lost and regained it shows as false, true. */
     private val formFocus = mutableListOf<Boolean>()
