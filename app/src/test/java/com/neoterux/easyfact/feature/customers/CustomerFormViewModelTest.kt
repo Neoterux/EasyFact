@@ -17,7 +17,6 @@
 
 package com.neoterux.easyfact.feature.customers
 
-import androidx.lifecycle.viewModelScope
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.neoterux.easyfact.core.log.LogSink
@@ -41,6 +40,7 @@ import com.neoterux.easyfact.feature.customers.domain.TaxpayerWarning
 import com.neoterux.easyfact.feature.customers.ui.CustomerFormEvent
 import com.neoterux.easyfact.feature.customers.ui.CustomerFormTarget
 import com.neoterux.easyfact.feature.customers.ui.CustomerFormViewModel
+import com.neoterux.easyfact.feature.joinViewModelScopes
 import com.neoterux.easyfact.invoicing.result.Outcome
 import com.neoterux.easyfact.testing.SyntheticIdNumbers
 import java.time.Clock
@@ -134,7 +134,7 @@ class CustomerFormViewModelTest {
 
     @After
     fun tearDown() {
-        created.forEach { it.viewModelScope.cancel() }
+        joinViewModelScopes(created)
         collectors.cancel()
         db.close()
         Dispatchers.resetMain()

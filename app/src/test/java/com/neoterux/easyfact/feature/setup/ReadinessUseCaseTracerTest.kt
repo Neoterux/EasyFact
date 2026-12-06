@@ -17,7 +17,6 @@
 
 package com.neoterux.easyfact.feature.setup
 
-import androidx.lifecycle.viewModelScope
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.neoterux.easyfact.R
@@ -27,6 +26,7 @@ import com.neoterux.easyfact.data.remote.ServerTimeResult
 import com.neoterux.easyfact.data.repository.EnvironmentRepository
 import com.neoterux.easyfact.data.repository.IssuerRepository
 import com.neoterux.easyfact.data.repository.SetupAckRepository
+import com.neoterux.easyfact.feature.joinViewModelScopes
 import com.neoterux.easyfact.feature.sequentials.domain.ActiveCounter
 import com.neoterux.easyfact.feature.sequentials.domain.ActiveCounterState
 import com.neoterux.easyfact.feature.sequentials.domain.CounterConsistency
@@ -57,7 +57,6 @@ import java.time.Instant
 import java.time.ZoneOffset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -97,7 +96,7 @@ class ReadinessUseCaseTracerTest {
 
     @After
     fun tearDown() {
-        created.forEach { it.viewModelScope.cancel() }
+        joinViewModelScopes(created)
         rig?.close()
         database?.close()
         Dispatchers.resetMain()

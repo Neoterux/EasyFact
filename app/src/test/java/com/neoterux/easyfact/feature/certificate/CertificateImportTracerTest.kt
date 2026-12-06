@@ -17,11 +17,11 @@
 
 package com.neoterux.easyfact.feature.certificate
 
-import androidx.lifecycle.viewModelScope
 import com.neoterux.easyfact.R
 import com.neoterux.easyfact.feature.certificate.domain.ImportReadError
 import com.neoterux.easyfact.feature.certificate.ui.ImportStep
 import com.neoterux.easyfact.feature.issuer.awaitState
+import com.neoterux.easyfact.feature.joinViewModelScopes
 import com.neoterux.easyfact.feature.setup.hubViewModelOver
 import com.neoterux.easyfact.feature.setup.readinessOver
 import com.neoterux.easyfact.feature.setup.ui.SetupItem
@@ -33,7 +33,6 @@ import com.neoterux.easyfact.invoicing.mapping.Environment
 import com.neoterux.easyfact.invoicing.result.Outcome
 import com.neoterux.easyfact.invoicing.setup.IssuerReadiness
 import java.time.Instant
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
@@ -122,7 +121,7 @@ class CertificateImportTracerTest {
             assertEquals(R.string.certificate_status_ready, after.status)
             assertEquals(R.string.setup_row_certificate, after.title)
         } finally {
-            hub.viewModelScope.cancel()
+            joinViewModelScopes(listOf(hub))
         }
     }
 

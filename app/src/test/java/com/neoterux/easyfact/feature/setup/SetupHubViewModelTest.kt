@@ -17,7 +17,6 @@
 
 package com.neoterux.easyfact.feature.setup
 
-import androidx.lifecycle.viewModelScope
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.neoterux.easyfact.R
@@ -30,6 +29,7 @@ import com.neoterux.easyfact.data.remote.ServerTimeSource
 import com.neoterux.easyfact.data.repository.BillingCutoffRepository
 import com.neoterux.easyfact.data.repository.SetupAckRepository
 import com.neoterux.easyfact.feature.issuer.awaitState
+import com.neoterux.easyfact.feature.joinViewModelScopes
 import com.neoterux.easyfact.feature.sequentials.domain.ActiveCounterState
 import com.neoterux.easyfact.feature.sequentials.domain.CounterSnapshot
 import com.neoterux.easyfact.feature.setup.domain.ClockCheck
@@ -60,7 +60,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -104,7 +103,7 @@ class SetupHubViewModelTest {
 
     @After
     fun tearDown() {
-        created.forEach { it.viewModelScope.cancel() }
+        joinViewModelScopes(created)
         database?.close()
         Dispatchers.resetMain()
     }

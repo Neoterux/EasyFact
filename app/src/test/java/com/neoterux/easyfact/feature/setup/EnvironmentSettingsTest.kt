@@ -17,7 +17,6 @@
 
 package com.neoterux.easyfact.feature.setup
 
-import androidx.lifecycle.viewModelScope
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.neoterux.easyfact.R
@@ -31,13 +30,13 @@ import com.neoterux.easyfact.core.ui.hubDestination
 import com.neoterux.easyfact.data.local.AppDatabase
 import com.neoterux.easyfact.data.repository.EnvironmentRepository
 import com.neoterux.easyfact.feature.issuer.awaitState
+import com.neoterux.easyfact.feature.joinViewModelScopes
 import com.neoterux.easyfact.feature.setup.ui.EnvironmentOption
 import com.neoterux.easyfact.feature.setup.ui.EnvironmentViewModel
 import com.neoterux.easyfact.feature.setup.ui.SetupItem
 import com.neoterux.easyfact.invoicing.mapping.Environment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -74,8 +73,10 @@ class EnvironmentSettingsTest {
 
     @After
     fun close() {
-        // Stop the state holder's collection before the database it reads is closed.
-        viewModel?.viewModelScope?.cancel()
+        // Cancel AND join the state holder's scope before the database closes and Main is reset: a Room query that finishes
+        // after resetMain resumes onto a missing Main on a worker thread, which the next runTest reports as
+        // UncaughtExceptionsBeforeTest.
+        joinViewModelScopes(listOf(viewModel))
         database.close()
         Dispatchers.resetMain()
     }

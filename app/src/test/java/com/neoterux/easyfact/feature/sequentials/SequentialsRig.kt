@@ -18,10 +18,10 @@
 package com.neoterux.easyfact.feature.sequentials
 
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import com.neoterux.easyfact.data.local.AppDatabase
 import com.neoterux.easyfact.data.repository.EnvironmentRepository
 import com.neoterux.easyfact.data.repository.IssuerRepository
+import com.neoterux.easyfact.feature.joinViewModelScopes
 import com.neoterux.easyfact.feature.sequentials.domain.ActiveCounter
 import com.neoterux.easyfact.feature.sequentials.domain.CounterConsistency
 import com.neoterux.easyfact.feature.sequentials.domain.CounterCorrectionUseCase
@@ -41,7 +41,6 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -105,7 +104,7 @@ class SequentialsRig {
 
     /** Stops every state holder's collection before the database it reads is closed. */
     fun close() {
-        created.forEach { it.viewModelScope.cancel() }
+        joinViewModelScopes(created)
         database.close()
     }
 }

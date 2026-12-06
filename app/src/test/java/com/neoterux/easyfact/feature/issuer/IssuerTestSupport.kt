@@ -18,7 +18,6 @@
 package com.neoterux.easyfact.feature.issuer
 
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.neoterux.easyfact.core.log.LogSink
@@ -27,6 +26,7 @@ import com.neoterux.easyfact.data.local.AppDatabase
 import com.neoterux.easyfact.data.repository.IssuerRepository
 import com.neoterux.easyfact.feature.issuer.ui.IssuerFormUiState
 import com.neoterux.easyfact.feature.issuer.ui.IssuerFormViewModel
+import com.neoterux.easyfact.feature.joinViewModelScopes
 import com.neoterux.easyfact.feature.setup.hubViewModelOver
 import com.neoterux.easyfact.feature.setup.readinessOver
 import com.neoterux.easyfact.feature.setup.ui.SetupHubViewModel
@@ -39,7 +39,6 @@ import java.time.Instant
 import java.time.ZoneOffset
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -87,7 +86,7 @@ class IssuerRig {
 
     /** Stops every state holder's collection before the database it reads is closed. */
     fun close() {
-        created.forEach { it.viewModelScope.cancel() }
+        joinViewModelScopes(created)
         database.close()
     }
 

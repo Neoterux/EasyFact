@@ -17,8 +17,8 @@
 
 package com.neoterux.easyfact.feature.sequentials
 
-import androidx.lifecycle.viewModelScope
 import com.neoterux.easyfact.R
+import com.neoterux.easyfact.feature.joinViewModelScopes
 import com.neoterux.easyfact.feature.setup.hubViewModelOver
 import com.neoterux.easyfact.feature.setup.readinessOver
 import com.neoterux.easyfact.feature.setup.ui.RowDetail
@@ -28,7 +28,6 @@ import com.neoterux.easyfact.invoicing.setup.ItemState
 import com.neoterux.easyfact.feature.vault.VaultRig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -61,7 +60,7 @@ class SequentialsTracerTest {
 
     @After
     fun close() {
-        hub?.viewModelScope?.cancel()
+        joinViewModelScopes(listOf(hub))
         rig.close()
         vaultRig?.close()
         Dispatchers.resetMain()
