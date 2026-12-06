@@ -124,6 +124,9 @@ class CustomerFormViewModel internal constructor(
     /** The one in-flight lookup, cancelled on every edit of the number or type. */
     private var lookupJob: Job? = null
 
+    /** A record that arrived while a save was in flight; its name prefill waits for a save that fails. */
+    private var deferredPrefill: RucRecord? = null
+
     /** The found record waiting for the save that stores its identification. */
     private var pending: PendingLookup? = null
 
@@ -214,7 +217,7 @@ class CustomerFormViewModel internal constructor(
     /** "Consultar el RUC de nuevo": asks again for the number in the field; conditions already shown stay until it answers. */
     fun onRetryLookup() {
         val state = mutableState.value
-        if (state.loading || state.loadFailed) return
+        if (state.loading || state.loadFailed || state.saving) return
         if (LookupStateMachine.shouldLookup(state.idType, state.identification)) {
             startLookup(state.identification.trim())
         }
@@ -236,6 +239,7 @@ class CustomerFormViewModel internal constructor(
             } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) {
                 logger.error(TAG, "customer save failed", failure)
                 mutableState.update { it.copy(saving = false, saveFailed = true) }
+                applyDeferredPrefill()
                 return@launch
             }
             when (outcome) {
@@ -243,6 +247,7 @@ class CustomerFormViewModel internal constructor(
                     val toRecord = pending?.takeIf { input.idType == CustomerIdType.RUC && it.ruc == input.identification.trim() }
                     if (toRecord != null) recordGuarded(outcome.value, toRecord.record, toRecord.at)
                     pending = null
+                    deferredPrefill = null
                     mutableState.update { it.copy(saving = false, dirty = false) }
                     eventChannel.send(CustomerFormEvent.Saved)
                 }
@@ -253,16 +258,21 @@ class CustomerFormViewModel internal constructor(
                         is CustomerSaveError.Fields, is CustomerSaveError.DuplicateIdentification -> Unit
                     }
                     mutableState.update { it.withSaveError(outcome.error) }
+                    applyDeferredPrefill()
                 }
             }
         }
     }
 
-    /** Type, number and name are editable only on a loaded, non-built-in customer (D-20). */
-    private fun identityEditable(state: CustomerFormUiState) = !state.builtIn && !state.loading && !state.loadFailed
+    /**
+     * Type, number and name are editable only on a loaded, non-built-in customer (D-20), and no field is editable
+     * while a save is in flight: the stored row is a snapshot, so a keystroke after it would be lost on close.
+     */
+    private fun identityEditable(state: CustomerFormUiState) =
+        !state.builtIn && !state.loading && !state.loadFailed && !state.saving
 
     private inline fun editable(change: (CustomerFormUiState) -> CustomerFormUiState) {
-        if (mutableState.value.let { it.loading || it.loadFailed }) return
+        if (mutableState.value.let { it.loading || it.loadFailed || it.saving }) return
         mutableState.update { change(it) }
     }
 
@@ -285,6 +295,19 @@ class CustomerFormViewModel internal constructor(
         lookupJob?.cancel()
         lookupJob = null
         pending = null
+        deferredPrefill = null
+    }
+
+    /** A save that did not store anything leaves the form open, so the name a lookup offered mid-save is applied now. */
+    private fun applyDeferredPrefill() {
+        val record = deferredPrefill ?: return
+        deferredPrefill = null
+        val state = mutableState.value
+        val (name, source) = LookupStateMachine.prefillName(state.legalName, state.nameSource, record)
+        if (name == state.legalName) return
+        mutableState.update {
+            it.copy(legalName = name, nameSource = source, errors = it.errors - CustomerField.LEGAL_NAME)
+        }
     }
 
     private fun startLookup(ruc: String) {
@@ -314,7 +337,13 @@ class CustomerFormViewModel internal constructor(
             return
         }
         val record = next.record
-        val (name, source) = LookupStateMachine.prefillName(state.legalName, state.nameSource, record)
+        // A save in flight has already snapshotted the name, so a prefill waits: the screen must show what is stored.
+        val (name, source) = if (state.saving) {
+            deferredPrefill = record
+            state.legalName to state.nameSource
+        } else {
+            LookupStateMachine.prefillName(state.legalName, state.nameSource, record)
+        }
         val warnings = TaxpayerWarnings.warningsFor(record.taxpayerStatus, record.ghostFlag, record.nonexistentTransactionsFlag)
         mutableState.update {
             it.copy(

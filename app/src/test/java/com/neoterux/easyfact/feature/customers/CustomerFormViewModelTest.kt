@@ -64,6 +64,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -584,6 +585,136 @@ class CustomerFormViewModelTest {
         assertEquals(CustomerFormEvent.Saved, events.receive())
         assertFalse(model.uiState.value.saving)
         assertEquals(1, saves)
+    }
+
+    @Test
+    fun editsMadeWhileTheSaveIsInFlightAreRefusedSoNothingTypedIsLostOnClose() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val model = viewModel(saveCustomer = { input ->
+            gate.await()
+            repository.save(input)
+        })
+        val events = eventsOf(model)
+        lookup.answer = { LookupResult.Failed(LookupFailure.OFFLINE) }
+        model.onNameChange("Typed Customer S.A.")
+        model.typeNumber(ruc)
+        model.onEmailChange("customer@example.com")
+
+        model.save()
+        model.onNameChange("Typed Customer S.A. (late)")
+        model.onNotesChange("typed during the save")
+        model.onAddExtraEmail()
+        model.onRemoveExtraEmail(0)
+
+        val during = model.uiState.value
+        assertTrue(during.saving)
+        assertEquals("Typed Customer S.A.", during.legalName)
+        assertEquals("", during.notes)
+        assertTrue(during.extraEmails.isEmpty())
+        gate.complete(Unit)
+        assertEquals(CustomerFormEvent.Saved, events.receive())
+        val stored = storedCustomers().single()
+        assertEquals("Typed Customer S.A.", stored.legalName)
+        assertNull(stored.notes)
+        assertTrue(stored.extraEmails.isEmpty())
+    }
+
+    @Test
+    fun aLookupAnswerThatArrivesMidSaveDoesNotReplaceTheNameThatWasSnapshotted() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val model = viewModel(saveCustomer = { input ->
+            gate.await()
+            repository.save(input)
+        })
+        val events = eventsOf(model)
+        model.typeNumber(ruc)
+        assertEquals("TEST TAXPAYER S.A.", model.uiState.value.legalName)
+        model.onEmailChange("customer@example.com")
+        lookup.gate = CompletableDeferred()
+        lookup.answer = { queried -> LookupResult.Found(RucRecord(queried, "OTHER TAXPAYER S.A.", "ACTIVO", "NO", "NO")) }
+        model.onRetryLookup()
+
+        model.save()
+        lookup.gate?.complete(Unit)
+        assertEquals("the name does not move mid-save", "TEST TAXPAYER S.A.", model.uiState.value.legalName)
+        val found = model.uiState.value.lookup
+        assertTrue(found is LookupState.Found)
+        assertEquals("OTHER TAXPAYER S.A.", (found as LookupState.Found).record.legalName)
+        assertNotNull(model.uiState.value.warningsCheckedAt)
+        gate.complete(Unit)
+
+        assertEquals(CustomerFormEvent.Saved, events.receive())
+        assertEquals(model.uiState.value.legalName, storedCustomers().single().legalName)
+    }
+
+    @Test
+    fun aNamePrefillThatArrivesMidSaveIsAppliedWhenTheSaveIsRefused() = runTest {
+        val saveGate = CompletableDeferred<Unit>()
+        val model = viewModel(saveCustomer = {
+            saveGate.await()
+            Outcome.Err(CustomerSaveError.Fields(listOf(CustomerFieldError.Required(CustomerField.LEGAL_NAME))))
+        })
+        lookup.gate = CompletableDeferred()
+        model.typeNumber(ruc)
+        model.onEmailChange("customer@example.com")
+        assertEquals("", model.uiState.value.legalName)
+
+        model.save()
+        lookup.gate?.complete(Unit)
+        assertEquals("the name waits while the save is in flight", "", model.uiState.value.legalName)
+        saveGate.complete(Unit)
+
+        val state = model.uiState.value
+        assertFalse(state.saving)
+        assertEquals("TEST TAXPAYER S.A.", state.legalName)
+        assertNull(state.errors[CustomerField.LEGAL_NAME])
+    }
+
+    @Test
+    fun theNumberCannotBeEditedAndRetryDoesNothingWhileTheSaveIsInFlight() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val model = viewModel(saveCustomer = { input ->
+            gate.await()
+            repository.save(input)
+        })
+        val events = eventsOf(model)
+        model.typeNumber(ruc)
+        model.onEmailChange("customer@example.com")
+        val before = model.uiState.value
+        val calls = lookup.calls.size
+
+        model.save()
+        model.onNumberChange(ruc.dropLast(1))
+        model.onRetryLookup()
+
+        val during = model.uiState.value
+        assertEquals(before.identification, during.identification)
+        assertEquals(before.lookup, during.lookup)
+        assertEquals(calls, lookup.calls.size)
+        gate.complete(Unit)
+        assertEquals(CustomerFormEvent.Saved, events.receive())
+    }
+
+    @Test
+    fun theFormIsEditableAgainAfterAStorageFailureAndAfterAFieldsRefusal() = runTest {
+        var next: suspend () -> Outcome<Long, CustomerSaveError> = { throw IllegalStateException("storage") }
+        val model = viewModel(saveCustomer = { next() })
+        model.onNameChange("Typed Customer S.A.")
+
+        model.save()
+        assertTrue(model.uiState.value.saveFailed)
+        model.onNotesChange("after the failure")
+        model.onNameChange("Renamed Customer S.A.")
+        assertEquals("after the failure", model.uiState.value.notes)
+        assertEquals("Renamed Customer S.A.", model.uiState.value.legalName)
+
+        next = { Outcome.Err(CustomerSaveError.Fields(listOf(CustomerFieldError.Required(CustomerField.BILLING_EMAIL)))) }
+        model.save()
+        assertFalse(model.uiState.value.saving)
+        model.onNotesChange("after the refusal")
+        model.onNameChange("Renamed Again S.A.")
+        assertEquals("after the refusal", model.uiState.value.notes)
+        assertEquals("Renamed Again S.A.", model.uiState.value.legalName)
     }
 
     // --- dirty (UI-SPEC S6, DiscardChangesDialog) ----------------------------------------------------

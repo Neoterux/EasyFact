@@ -51,6 +51,8 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -213,7 +215,7 @@ private fun CustomerFormFields(state: CustomerFormUiState, actions: CustomerForm
         LockedRow(R.string.customer_form_number_label, state.identification)
         LockedRow(R.string.customer_form_name_label, state.legalName)
     } else {
-        IdTypePicker(selected = state.idType, onSelect = actions.onTypeChange)
+        IdTypePicker(selected = state.idType, enabled = !state.saving, onSelect = actions.onTypeChange)
         IdentificationField(state, actions.onNumberChange, moveDown)
         if (state.idType == CustomerIdType.RUC) LookupBlock(state, actions.onRetryLookup)
         NameField(state, actions.onNameChange, moveDown)
@@ -222,6 +224,7 @@ private fun CustomerFormFields(state: CustomerFormUiState, actions: CustomerForm
     OutlinedTextField(
         value = state.billingEmail,
         onValueChange = actions.onEmailChange,
+        readOnly = state.saving,
         label = { Text(stringResource(R.string.customer_form_email_label)) },
         supportingText = { Text(fieldMessage(state.errors[CustomerField.BILLING_EMAIL], state.idType) ?: stringResource(R.string.customer_form_email_help)) },
         isError = state.errors[CustomerField.BILLING_EMAIL] != null,
@@ -249,7 +252,7 @@ private fun CustomerFormFields(state: CustomerFormUiState, actions: CustomerForm
         )
     }
     if (state.canAddExtraEmail) {
-        TextButton(onClick = actions.onAddExtraEmail, modifier = Modifier.testTag(CustomerFormTags.EXTRA_ADD)) {
+        TextButton(onClick = actions.onAddExtraEmail, enabled = !state.saving, modifier = Modifier.testTag(CustomerFormTags.EXTRA_ADD)) {
             Text(stringResource(R.string.customer_form_extra_add))
         }
     }
@@ -257,6 +260,7 @@ private fun CustomerFormFields(state: CustomerFormUiState, actions: CustomerForm
     OutlinedTextField(
         value = state.address,
         onValueChange = actions.onAddressChange,
+        readOnly = state.saving,
         label = { Text(stringResource(R.string.customer_form_address_label)) },
         supportingText = fieldMessage(state.errors[CustomerField.ADDRESS], state.idType)?.let { message -> { Text(message) } },
         isError = state.errors[CustomerField.ADDRESS] != null,
@@ -268,6 +272,7 @@ private fun CustomerFormFields(state: CustomerFormUiState, actions: CustomerForm
     OutlinedTextField(
         value = state.phone,
         onValueChange = actions.onPhoneChange,
+        readOnly = state.saving,
         label = { Text(stringResource(R.string.customer_form_phone_label)) },
         supportingText = fieldMessage(state.errors[CustomerField.PHONE], state.idType)?.let { message -> { Text(message) } },
         isError = state.errors[CustomerField.PHONE] != null,
@@ -282,6 +287,7 @@ private fun CustomerFormFields(state: CustomerFormUiState, actions: CustomerForm
     OutlinedTextField(
         value = state.notes,
         onValueChange = actions.onNotesChange,
+        readOnly = state.saving,
         label = { Text(stringResource(R.string.customer_form_notes_label)) },
         supportingText = fieldMessage(state.errors[CustomerField.NOTES], state.idType)?.let { message -> { Text(message) } },
         isError = state.errors[CustomerField.NOTES] != null,
@@ -303,7 +309,10 @@ private fun CustomerFormFields(state: CustomerFormUiState, actions: CustomerForm
         enabled = !state.saving,
         modifier = Modifier.fillMaxWidth().testTag(CustomerFormTags.SAVE),
     ) {
-        Text(stringResource(if (state.saving) R.string.customer_form_saving else R.string.customer_form_save))
+        Text(
+            text = stringResource(if (state.saving) R.string.customer_form_saving else R.string.customer_form_save),
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
     }
 }
 
@@ -318,13 +327,14 @@ private fun fieldMessage(error: CustomerFieldError?, idType: CustomerIdType): St
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun IdTypePicker(selected: CustomerIdType, onSelect: (CustomerIdType) -> Unit) {
+private fun IdTypePicker(selected: CustomerIdType, enabled: Boolean, onSelect: (CustomerIdType) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = enabled && it }) {
         OutlinedTextField(
             value = stringResource(idTypeLabel(selected)),
             onValueChange = {},
             readOnly = true,
+            enabled = enabled,
             label = { Text(stringResource(R.string.customer_form_type_label)) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             modifier = Modifier
@@ -355,6 +365,7 @@ private fun IdentificationField(state: CustomerFormUiState, onChange: (String) -
     OutlinedTextField(
         value = state.identification,
         onValueChange = onChange,
+        readOnly = state.saving,
         label = { Text(stringResource(R.string.customer_form_number_label)) },
         supportingText = message?.let { text -> { Text(text) } },
         isError = message != null,
@@ -378,6 +389,7 @@ private fun NameField(state: CustomerFormUiState, onChange: (String) -> Unit, ke
     OutlinedTextField(
         value = state.legalName,
         onValueChange = onChange,
+        readOnly = state.saving,
         label = { Text(stringResource(R.string.customer_form_name_label)) },
         supportingText = message?.let { text -> { Text(text) } },
         isError = error != null,
@@ -405,6 +417,7 @@ private fun ExtraEmailRow(
         OutlinedTextField(
             value = email,
             onValueChange = onChange,
+            readOnly = state.saving,
             label = { Text(stringResource(R.string.customer_form_extra_label)) },
             supportingText = message?.let { text -> { Text(text) } },
             isError = error != null,
@@ -413,7 +426,7 @@ private fun ExtraEmailRow(
             keyboardActions = keyboardActions,
             modifier = Modifier.fillMaxWidth().testTag(CustomerFormTags.extra(index)),
         )
-        TextButton(onClick = onRemove, modifier = Modifier.testTag(CustomerFormTags.extraRemove(index))) {
+        TextButton(onClick = onRemove, enabled = !state.saving, modifier = Modifier.testTag(CustomerFormTags.extraRemove(index))) {
             Text(stringResource(R.string.customer_form_extra_remove))
         }
     }
@@ -464,7 +477,7 @@ private fun LookupBlock(state: CustomerFormUiState, onRetry: () -> Unit) {
             is LookupState.Failed -> {
                 StatusLabel(ItemState.NOT_CHECKED, stringResource(R.string.customer_form_lookup_failed))
                 Text(stringResource(lookupFailureText(lookup.reason)), style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = onRetry, modifier = Modifier.testTag(CustomerFormTags.LOOKUP_RETRY)) {
+                TextButton(onClick = onRetry, enabled = !state.saving, modifier = Modifier.testTag(CustomerFormTags.LOOKUP_RETRY)) {
                     Text(stringResource(R.string.customer_form_lookup_retry))
                 }
             }
