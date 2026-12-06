@@ -138,7 +138,7 @@ internal fun NoCustomerNotice(onAddCustomer: () -> Unit, modifier: Modifier = Mo
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             text = stringResource(R.string.templates_no_customer_title),
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.semantics { heading() },
         )
         Text(text = stringResource(R.string.templates_no_customer_body), style = MaterialTheme.typography.bodyLarge)

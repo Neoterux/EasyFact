@@ -20,6 +20,7 @@ package com.neoterux.easyfact.feature.templates.ui
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -38,10 +39,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -206,8 +214,26 @@ fun TemplateEditorScreen(state: TemplateEditorUiState, actions: TemplateEditorAc
 private fun ColumnScope.EditorStepHost(state: TemplateEditorUiState, model: EditorModel, actions: TemplateEditorActions) {
     val preview = state.preview
     val edit = model.stepEdit
+    val headingFocus = remember { FocusRequester() }
+    val rowFocus = remember { OverviewRow.entries.associateWith { FocusRequester() } }
+    // Keyed so each step gets a fresh heading node: focus requested on a node that already holds it fires no
+    // focus event, and TalkBack would stay where it was.
+    key(model.step, model.stepIndex) { StepHeading(model, headingFocus) }
+    // The host is on screen for the whole editor, so only its first composition stays quiet. After that a step
+    // takes focus on its heading, and a return to the overview puts it back on the row of the step just left.
+    val previous = remember { arrayOfNulls<EditorStep>(1) }
+    LaunchedEffect(model.step, model.stepIndex) {
+        val left = previous[0]
+        previous[0] = model.step
+        when {
+            // The effect only runs when the step or its index changed, so the first run is the only quiet one.
+            left == null -> Unit
+            model.step == EditorStep.OVERVIEW -> overviewRowOf(left)?.let { rowFocus.getValue(it).requestFocus() }
+            else -> headingFocus.requestFocus()
+        }
+    }
     when (model.step) {
-        EditorStep.OVERVIEW -> OverviewContent(state, model, actions)
+        EditorStep.OVERVIEW -> OverviewContent(state, model, actions, rowFocus)
         EditorStep.CUSTOMER -> CustomerStep(
             customers = state.customers,
             selected = edit.customerId,
@@ -296,6 +322,45 @@ private fun ColumnScope.EditorStepHost(state: TemplateEditorUiState, model: Edit
     }
 }
 
+/**
+ * The name of the open step, as a visible heading above it, and the node that takes focus when the step changes.
+ * `requestFocus()` moves input focus; TalkBack follows the input-focus event to accessibility focus, so a screen
+ * reader reads the new step instead of staying on the control that was just replaced. The overview has no heading
+ * of its own (the bar's title names it); returning to it focuses the row of the step just left. Trade-off: with a
+ * keyboard or D-pad the heading is a focus stop that shows no focus indicator, which is accepted.
+ */
+@Composable
+private fun StepHeading(model: EditorModel, requester: FocusRequester) {
+    if (model.step == EditorStep.OVERVIEW) return
+    Text(
+        text = stepHeadingText(model.step, model.stepIndex, model.applied.strategy),
+        style = MaterialTheme.typography.titleLarge,
+        modifier = Modifier.focusRequester(requester).focusable().semantics { heading() },
+    )
+}
+
+@Composable
+private fun stepHeadingText(step: EditorStep, index: Int?, strategy: TemplateStrategy?): String = when (step) {
+    EditorStep.OVERVIEW -> ""
+    EditorStep.CUSTOMER -> stringResource(R.string.templates_row_customer)
+    EditorStep.NAME_TYPE -> stringResource(R.string.templates_row_name_type)
+    EditorStep.LINES -> stringResource(R.string.templates_row_lines)
+    EditorStep.PAYMENT -> stringResource(R.string.templates_row_payment)
+    EditorStep.EXTRA_FIELDS -> stringResource(R.string.templates_row_extra_fields)
+    EditorStep.PREVIEW -> stringResource(R.string.templates_row_preview)
+    EditorStep.LINE_TEXT, EditorStep.LINE_PRICE ->
+        if (strategy == TemplateStrategy.LUMP_SUM) {
+            stringResource(
+                if (step == EditorStep.LINE_TEXT) R.string.templates_step_lump_text else R.string.templates_step_lump_price,
+            )
+        } else {
+            stringResource(
+                if (step == EditorStep.LINE_TEXT) R.string.templates_step_line_text else R.string.templates_step_line_price,
+                (index ?: 0) + 1,
+            )
+        }
+}
+
 private val EMPTY_ITEM = PreviewItem(text = "", unknownTokens = emptyList())
 
 private val EMPTY_PREVIEW = TemplatePreviewResult(lines = emptyList(), fields = emptyList(), lengthWarnings = emptyList())
@@ -317,18 +382,38 @@ internal fun stepOf(row: OverviewRow): EditorStep = when (row) {
     OverviewRow.PREVIEW -> EditorStep.PREVIEW
 }
 
+/** The overview row that opens [step], or `null` for the overview itself. A line's two steps belong to the lines row. */
+internal fun overviewRowOf(step: EditorStep): OverviewRow? = when (step) {
+    EditorStep.OVERVIEW -> null
+    EditorStep.CUSTOMER -> OverviewRow.CUSTOMER
+    EditorStep.NAME_TYPE -> OverviewRow.NAME_TYPE
+    EditorStep.LINES, EditorStep.LINE_TEXT, EditorStep.LINE_PRICE -> OverviewRow.LINES
+    EditorStep.PAYMENT -> OverviewRow.PAYMENT
+    EditorStep.EXTRA_FIELDS -> OverviewRow.EXTRA_FIELDS
+    EditorStep.PREVIEW -> OverviewRow.PREVIEW
+}
+
 /**
  * The overview (S8.0): six rows with a status and a detail, then the unsaved-changes notice, the failure slot, the
  * primary action with the reason it is disabled, and "Duplicar plantilla" on a saved template. The visual anchor is
  * the first row that is not ready.
  */
 @Composable
-private fun OverviewContent(state: TemplateEditorUiState, model: EditorModel, actions: TemplateEditorActions) {
+private fun OverviewContent(
+    state: TemplateEditorUiState,
+    model: EditorModel,
+    actions: TemplateEditorActions,
+    rowFocus: Map<OverviewRow, FocusRequester>,
+) {
     val rows = OverviewRows.build(model, state.customerName, state.preview, state.fieldErrors)
     Column(modifier = Modifier.fillMaxWidth()) {
         rows.forEachIndexed { index, row ->
             if (index > 0) HorizontalDivider()
-            OverviewRowItem(row = row, onClick = { actions.onOpenStep(stepOf(row.row)) })
+            OverviewRowItem(
+                row = row,
+                focusRequester = rowFocus.getValue(row.row),
+                onClick = { actions.onOpenStep(stepOf(row.row)) },
+            )
         }
         HorizontalDivider()
     }
@@ -385,7 +470,7 @@ private fun OverviewContent(state: TemplateEditorUiState, model: EditorModel, ac
 
 /** One overview row: the title, the status as a glyph and a word, and what the row holds or lacks. */
 @Composable
-private fun OverviewRowItem(row: OverviewRowUi, onClick: () -> Unit) {
+private fun OverviewRowItem(row: OverviewRowUi, focusRequester: FocusRequester, onClick: () -> Unit) {
     val (state, word) = when {
         row.hasError -> ItemState.FAIL to R.string.templates_status_review
         row.ready -> ItemState.PASS to R.string.templates_status_ready
@@ -401,7 +486,12 @@ private fun OverviewRowItem(row: OverviewRowUi, onClick: () -> Unit) {
                 }
             }
         },
-        modifier = Modifier.clickable(enabled = row.enabled, role = Role.Button, onClick = onClick),
+        modifier = Modifier
+            .focusRequester(focusRequester)
+            // A clickable only takes focus from the keyboard; the return from a step must focus it by touch too.
+            // A disabled row stays out of the focus order.
+            .focusProperties { canFocus = row.enabled }
+            .clickable(enabled = row.enabled, role = Role.Button, onClick = onClick),
     )
 }
 
@@ -585,5 +675,55 @@ private fun OverviewSaveRefusedPreview() = PreviewHost(
     previewState(
         EditorModel(saved = null, applied = previewInput(credit = CreditTermSetting(0)), opened = previewInput(name = "")),
         errors = listOf(TemplateFieldError.CreditTermOutOfRange),
+    ),
+)
+
+@EasyFactPreviews
+@Composable
+private fun StepHeadingPaymentPreview() = PreviewHost(
+    previewState(EditorModel(saved = null, applied = previewInput(), step = EditorStep.PAYMENT)),
+)
+
+@EasyFactPreviews
+@Composable
+private fun StepHeadingLineTextPreview() = PreviewHost(
+    previewState(EditorModel(saved = null, applied = previewInput(), step = EditorStep.LINE_TEXT, stepIndex = 0)),
+)
+
+@EasyFactPreviews
+@Composable
+private fun StepHeadingCustomerPreview() = PreviewHost(
+    previewState(EditorModel(saved = null, applied = previewInput(), step = EditorStep.CUSTOMER)).copy(
+        customers = listOf(
+            CustomerChoice(7, PREVIEW_CUSTOMER, PREVIEW_IDENTIFICATION, builtIn = false),
+            CustomerChoice(8, "Second Test S.A.", PREVIEW_IDENTIFICATION, builtIn = false),
+        ),
+    ),
+)
+
+@EasyFactPreviews
+@Composable
+private fun StepHeadingCustomerEmptyPreview() = PreviewHost(
+    previewState(EditorModel(saved = null, applied = previewInput(customerId = null), step = EditorStep.CUSTOMER)),
+)
+
+@EasyFactPreviews
+@Composable
+private fun StepHeadingLumpSumTextPreview() = PreviewHost(
+    previewState(
+        EditorModel(
+            saved = null,
+            applied = previewInput(strategy = TemplateStrategy.LUMP_SUM, lines = listOf(previewLine(price = null))),
+            step = EditorStep.LINE_TEXT,
+            stepIndex = 0,
+        ),
+    ),
+)
+
+@EasyFactPreviews
+@Composable
+private fun StepHeadingLinePricePreview() = PreviewHost(
+    previewState(EditorModel(saved = null, applied = previewInput(), step = EditorStep.LINE_PRICE, stepIndex = 0)).copy(
+        priceText = "40.00",
     ),
 )

@@ -23,6 +23,12 @@
     <string name="templates_row_extra_fields">Datos adicionales</string>
     <string name="templates_row_preview">Vista previa</string>
 
+    <!-- Heading of a line step; the row names above head the other steps -->
+    <string name="templates_step_line_text">Línea %1$d: texto</string>
+    <string name="templates_step_line_price">Línea %1$d: precio</string>
+    <string name="templates_step_lump_text">Qué se factura: texto</string>
+    <string name="templates_step_lump_price">Qué se factura: monto</string>
+
     <string name="templates_status_ready">Listo</string>
     <string name="templates_status_missing">Falta</string>
     <string name="templates_status_review">Revisar</string>
