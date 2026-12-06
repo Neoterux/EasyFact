@@ -279,11 +279,23 @@ class CustomerFormViewModel internal constructor(
     /**
      * The number or type changed: whatever was asked or found describes another taxpayer, so the job is
      * cancelled, the block and the conditions are cleared, and a new lookup starts if the new text qualifies.
+     * A legal name that is still the untouched prefill of this session's earlier lookup belongs to that other
+     * taxpayer too, so it is cleared and the next lookup prefills afresh. A typed or edited name, and a stored
+     * customer's name (loaded as typed), is never cleared.
      */
     private fun onIdentityEdited() {
         cancelLookup()
         mutableState.update {
-            it.copy(duplicate = null, lookup = LookupState.Waiting, warnings = emptyList(), warningsCheckedAt = null)
+            val source = it.nameSource
+            val stalePrefill = source is NameSource.Prefilled && it.legalName == source.value
+            it.copy(
+                legalName = if (stalePrefill) "" else it.legalName,
+                nameSource = if (stalePrefill) NameSource.Empty else source,
+                duplicate = null,
+                lookup = LookupState.Waiting,
+                warnings = emptyList(),
+                warningsCheckedAt = null,
+            )
         }
         val state = mutableState.value
         if (LookupStateMachine.shouldLookup(state.idType, state.identification)) {

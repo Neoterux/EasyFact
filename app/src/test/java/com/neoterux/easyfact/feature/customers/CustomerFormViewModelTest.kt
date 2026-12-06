@@ -333,6 +333,71 @@ class CustomerFormViewModelTest {
         assertEquals("SECOND TAXPAYER S.A. (my branch)", model.uiState.value.legalName)
     }
 
+    @Test
+    fun anUntouchedPrefillIsClearedWhenTheNumberChangesAndTheNewLookupIsHeld() = runTest {
+        val other = SyntheticIdNumbers.privateRuc(8)
+        lookup.answer = { queried ->
+            val name = if (queried == ruc) "FIRST TAXPAYER S.A." else "SECOND TAXPAYER S.A."
+            LookupResult.Found(RucRecord(queried, name, "ACTIVO", "NO", "NO"))
+        }
+        val model = viewModel()
+        model.typeNumber(ruc)
+        assertEquals("FIRST TAXPAYER S.A.", model.uiState.value.legalName)
+        model.onEmailChange("customer@example.com")
+        lookup.gate = CompletableDeferred()
+
+        model.onNumberChange(other)
+        assertEquals("", model.uiState.value.legalName)
+        assertEquals(NameSource.Empty, model.uiState.value.nameSource)
+        model.save()
+
+        val state = model.uiState.first { !it.saving }
+        assertEquals(
+            CustomerFieldError.Required(CustomerField.LEGAL_NAME),
+            state.errors[CustomerField.LEGAL_NAME],
+        )
+        assertTrue("nothing was stored under the previous taxpayer's name", storedCustomers().isEmpty())
+    }
+
+    @Test
+    fun anUntouchedPrefillIsClearedWhenTheTypeChangesAwayFromRuc() = runTest {
+        val model = viewModel()
+        model.typeNumber(ruc)
+        assertEquals("TEST TAXPAYER S.A.", model.uiState.value.legalName)
+
+        model.onTypeChange(CustomerIdType.CEDULA)
+
+        assertEquals("", model.uiState.value.legalName)
+        assertEquals(NameSource.Empty, model.uiState.value.nameSource)
+    }
+
+    @Test
+    fun aTypedNameSurvivesANumberChange() = runTest {
+        val model = viewModel()
+        model.onNameChange("Typed Customer S.A.")
+        model.typeNumber(ruc)
+        assertTrue("the first lookup found a record", model.uiState.value.lookup is LookupState.Found)
+        lookup.gate = CompletableDeferred()
+
+        model.onNumberChange(SyntheticIdNumbers.privateRuc(8))
+
+        assertEquals("Typed Customer S.A.", model.uiState.value.legalName)
+        assertEquals(NameSource.Typed, model.uiState.value.nameSource)
+    }
+
+    @Test
+    fun anEditedPrefillSurvivesANumberChange() = runTest {
+        val model = viewModel()
+        model.typeNumber(ruc)
+        model.onNameChange("TEST TAXPAYER S.A")
+        lookup.gate = CompletableDeferred()
+
+        model.onNumberChange(SyntheticIdNumbers.privateRuc(8))
+
+        assertEquals("TEST TAXPAYER S.A", model.uiState.value.legalName)
+        assertEquals(NameSource.Typed, model.uiState.value.nameSource)
+    }
+
     // --- a failure or a flag never blocks saving (CUST-04, CUST-07) ----------------------------------
 
     @Test
@@ -668,6 +733,28 @@ class CustomerFormViewModelTest {
         assertFalse(state.saving)
         assertEquals("TEST TAXPAYER S.A.", state.legalName)
         assertNull(state.errors[CustomerField.LEGAL_NAME])
+    }
+
+    @Test
+    fun aNamePrefillThatArrivesMidSaveIsAppliedWhenTheSaveThrows() = runTest {
+        val saveGate = CompletableDeferred<Unit>()
+        val model = viewModel(saveCustomer = {
+            saveGate.await()
+            throw IllegalStateException("boom")
+        })
+        lookup.gate = CompletableDeferred()
+        model.typeNumber(ruc)
+        model.onEmailChange("customer@example.com")
+
+        model.save()
+        lookup.gate?.complete(Unit)
+        assertEquals("the name waits while the save is in flight", "", model.uiState.value.legalName)
+        saveGate.complete(Unit)
+
+        val state = model.uiState.value
+        assertFalse(state.saving)
+        assertTrue(state.saveFailed)
+        assertEquals("TEST TAXPAYER S.A.", state.legalName)
     }
 
     @Test
