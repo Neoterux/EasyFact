@@ -111,13 +111,16 @@ data class TemplateEditorActions(
  * overview and drops its edits, and the overview leaves, asking first when something is unsaved. Back never saves.
  *
  * [onOpenCopy] receives the id of the template to copy; the caller replaces this destination by an editor opened on
- * the copy. [onAddCustomer] opens the customer form from the customer step's empty state.
+ * the copy. [onSaved] receives the id of a new template or copy once it is stored; the caller replaces this
+ * destination by an editor opened on that id, so a recreated process reloads the stored template, not a fresh one.
+ * [onAddCustomer] opens the customer form from the customer step's empty state.
  */
 @Composable
 fun TemplateEditorRoute(
     target: TemplateEditorTarget,
     onClose: () -> Unit,
     onOpenCopy: (Long) -> Unit,
+    onSaved: (Long) -> Unit,
     onAddCustomer: () -> Unit,
 ) {
     val copySuffix = stringResource(R.string.templates_copy_suffix)
@@ -129,8 +132,12 @@ fun TemplateEditorRoute(
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
-                // After a save the editor shows the stored copy; it only leaves when that copy could not be read back.
-                is TemplateEditorEvent.Saved -> if (viewModel.uiState.value.model == null) onClose()
+                // After a save the editor shows the stored copy and a new template or copy is re-keyed to its stored id;
+                // it only leaves when that copy could not be read back.
+                is TemplateEditorEvent.Saved -> when {
+                    viewModel.uiState.value.model == null -> onClose()
+                    target.afterSave(event.id) != target -> onSaved(event.id)
+                }
                 is TemplateEditorEvent.OpenCopy -> onOpenCopy(event.templateId)
                 TemplateEditorEvent.Close -> onClose()
             }

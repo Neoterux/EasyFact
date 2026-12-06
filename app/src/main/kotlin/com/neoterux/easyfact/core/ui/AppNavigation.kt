@@ -279,6 +279,7 @@ fun AppNavigation(viewModel: AppShellViewModel = hiltViewModel()) {
                                     target = TemplateEditorTarget(key.templateId, key.customerId, key.copyOfTemplateId),
                                     onClose = { stacks.pop() },
                                     onOpenCopy = { id -> stacks.replaceTop(TemplateEditorKey(null, null, id)) },
+                                    onSaved = { id -> stacks.replaceTop(TemplateEditorKey(id, null, null)) },
                                     onAddCustomer = { stacks.push(CustomerFormKey(null)) },
                                 )
                             }

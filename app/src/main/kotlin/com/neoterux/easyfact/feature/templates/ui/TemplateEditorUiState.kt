@@ -31,6 +31,15 @@ import java.time.YearMonth
 data class TemplateEditorTarget(val templateId: Long?, val customerId: Long?, val copyOfTemplateId: Long?)
 
 /**
+ * The target the editor must be reachable by once its template was stored as [savedId]. A new template or a copy
+ * carries no id, so a navigation key left as it was would rebuild a fresh unsaved template after the process was
+ * recreated and a second save would insert a duplicate; the stored template's id is what survives. A target that
+ * already names a template stays as it is.
+ */
+internal fun TemplateEditorTarget.afterSave(savedId: Long): TemplateEditorTarget =
+    if (templateId == null) TemplateEditorTarget(templateId = savedId, customerId = null, copyOfTemplateId = null) else this
+
+/**
  * One row of the customer step: an active customer, consumidor final included. [toString] is a fixed string: both
  * fields are customer data.
  */

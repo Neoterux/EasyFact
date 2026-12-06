@@ -40,6 +40,7 @@ import com.neoterux.easyfact.feature.templates.ui.TemplateEditorEvent
 import com.neoterux.easyfact.feature.templates.ui.TemplateEditorTarget
 import com.neoterux.easyfact.feature.templates.ui.TemplateEditorUiState
 import com.neoterux.easyfact.feature.templates.ui.TemplateEditorViewModel
+import com.neoterux.easyfact.feature.templates.ui.afterSave
 import com.neoterux.easyfact.invoicing.mapping.PaymentMethod
 import com.neoterux.easyfact.invoicing.result.Outcome
 import java.math.BigDecimal
@@ -130,6 +131,20 @@ class TemplateEditorViewModelTest {
         logger = logger,
     ).also { created += it }
 
+    @Test
+    fun aSavedNewTemplateOrCopyIsReachedByItsStoredIdAfterTheProcessIsRecreated() {
+        val stored = TemplateEditorTarget(templateId = 7, customerId = null, copyOfTemplateId = null)
+
+        assertEquals(stored, newFor(null).afterSave(7))
+        assertEquals(stored, newFor(3).afterSave(7))
+        assertEquals(stored, copyOf(2).afterSave(7))
+    }
+
+    @Test
+    fun aTargetThatAlreadyNamesATemplateIsKeptAfterASave() {
+        assertEquals(editing(5), editing(5).afterSave(5))
+    }
+
     private fun newFor(customerId: Long?) = TemplateEditorTarget(templateId = null, customerId = customerId, copyOfTemplateId = null)
 
     private fun editing(templateId: Long) = TemplateEditorTarget(templateId = templateId, customerId = null, copyOfTemplateId = null)
@@ -213,6 +228,43 @@ class TemplateEditorViewModelTest {
         assertFalse("the reloaded template is not dirty", reloaded.dirty)
         assertTrue("a saved, clean template can be duplicated", reloaded.canDuplicate)
         assertNull(model.uiState.value.failure)
+    }
+
+    @Test
+    fun aNewTemplateSavedOnceAndReopenedByTheKeyAfterRestoreIsUpdatedNotDuplicated() = runTest {
+        val customerId = rig.customer()
+        val original = newFor(customerId)
+        val first = viewModel(original)
+        val firstEvents = eventsOf(first)
+        first.settled()
+        first.openStep(EditorStep.NAME_TYPE)
+        first.onNameChange("Servicios profesionales mensuales")
+        first.onStrategyChange(TemplateStrategy.ITEMISED)
+        first.applyStep()
+        first.openStep(EditorStep.LINES)
+        first.addLine()
+        first.onLineCodeChange("{YY}{MM}")
+        first.onLineDescriptionChange("Servicios profesionales {Month_name} {YYYY}")
+        first.applyStep()
+        first.onLinePriceChange("40,00")
+        first.onLineIvaChoose("0")
+        first.applyStep()
+        first.applyStep()
+        first.save()
+        val id = (firstEvents.receive() as TemplateEditorEvent.Saved).id
+
+        // The back stack key was replaced by the stored id, so a recreated process builds the editor from it.
+        val restored = viewModel(original.afterSave(id))
+        val loaded = restored.settled().model!!
+        assertEquals(id, loaded.saved?.id)
+        val restoredEvents = eventsOf(restored)
+        restored.openStep(EditorStep.NAME_TYPE)
+        restored.onNameChange("Servicios profesionales trimestrales")
+        restored.applyStep()
+        restored.save()
+        assertEquals(TemplateEditorEvent.Saved(id), restoredEvents.receive())
+
+        assertEquals(1, rig.repository.observeAll().first().size)
     }
 
     // --- The customer picker, the locks and the budget -----------------------------------------------------------
