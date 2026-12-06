@@ -177,7 +177,7 @@ class DocumentViewModel internal constructor(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (failure: Throwable) {
+            } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) {
                 logger.error(TAG, ISSUE_FAILED, failure)
                 flags.update { it.copy(issueFailed = true) }
             }

@@ -28,6 +28,7 @@ import com.neoterux.easyfact.data.repository.TemplateRig
 import com.neoterux.easyfact.data.repository.WorklistRepository
 import com.neoterux.easyfact.data.repository.templateInput
 import com.neoterux.easyfact.feature.worklist.domain.OverflowAction
+import com.neoterux.easyfact.feature.worklist.domain.WorklistPage
 import com.neoterux.easyfact.feature.worklist.domain.WorklistRow
 import com.neoterux.easyfact.feature.worklist.domain.WorklistState
 import com.neoterux.easyfact.feature.worklist.domain.WorklistSummary
@@ -63,6 +64,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -74,6 +76,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -123,10 +126,12 @@ class WorklistViewModelTest {
         readiness: Flow<ReadinessReport> = flowOf(report()),
         repository: DraftRepository = drafts,
         writes: RowWrites? = null,
+        observePage: (YearMonth, YearMonth) -> Flow<WorklistPage> = worklist::observeMonth,
+        defaultPeriod: Flow<YearMonth> = cutoff.observeDefaultPeriod(),
     ): WorklistViewModel {
         val model = WorklistViewModel(
-            defaultPeriod = cutoff.observeDefaultPeriod(),
-            observePage = worklist::observeMonth,
+            defaultPeriod = defaultPeriod,
+            observePage = observePage,
             customers = customers.observeAll(),
             templates = rig.repository.observeAll(),
             readiness = readiness,
@@ -404,6 +409,51 @@ class WorklistViewModelTest {
     }
 
     private val templateName = "Servicios profesionales mensuales"
+
+    @Test
+    fun anErrorFromARowWriteIsNotShownAsARetryableNotice() {
+        // An Error is not a failed row: it must escape the model's catch and reach the uncaught-exception path,
+        // which runTest rethrows when the test body ends.
+        val thrown = assertThrows(StackOverflowError::class.java) {
+            runTest {
+                addTemplate()
+                val broken = RowWrites(
+                    openOrCreate = { _, _, _ -> throw StackOverflowError("synthetic") },
+                    skip = { template, month, discard -> drafts.skip(template, month, discard) },
+                    restore = { template, month -> drafts.restore(template, month) },
+                    discard = { id -> drafts.discard(id) },
+                )
+                val model = viewModel(writes = broken)
+                val due = model.ready { it.page?.rows?.size == 1 }.only()
+
+                model.onRowTap(due)
+
+                assertNull(model.uiState.value.failure)
+                assertTrue(logged.none { it.startsWith("worklist open failed") })
+            }
+        }
+        assertEquals("synthetic", thrown.message)
+    }
+
+    @Test
+    fun resumingWithAnUnchangedPeriodDoesNotResubscribeThePageQuery() = runTest {
+        addTemplate()
+        val subscriptions = AtomicInteger(0)
+        val model = viewModel(
+            defaultPeriod = flowOf(YearMonth.of(2026, 10)),
+            observePage = { month, default ->
+                worklist.observeMonth(month, default).onStart { subscriptions.incrementAndGet() }
+            },
+        )
+        model.ready { it.page?.rows?.size == 1 }
+        assertEquals(1, subscriptions.get())
+
+        model.onResume()
+        model.onResume()
+        model.ready { it.page?.rows?.size == 1 }
+
+        assertEquals(1, subscriptions.get())
+    }
 
     @Test
     fun aFailedOpenNamesTheActionAndTheTemplateAndRepeatingTheTapClearsIt() = runTest {

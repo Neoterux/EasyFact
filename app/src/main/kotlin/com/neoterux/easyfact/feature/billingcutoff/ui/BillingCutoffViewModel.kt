@@ -113,7 +113,7 @@ class BillingCutoffViewModel internal constructor(
                 mutableState.update { opened(it, stored) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (failure: Throwable) {
+            } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) {
                 // The default is a valid day, so the screen still opens and still saves.
                 logger.error(TAG, "cutoff day unavailable", failure)
                 mutableState.update { opened(it, DefaultPeriod.DEFAULT_CUTOFF_DAY) }
@@ -154,7 +154,7 @@ class BillingCutoffViewModel internal constructor(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (failure: Throwable) {
+            } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) {
                 logger.error(TAG, "cutoff day was not stored", failure)
                 mutableState.update { it.copy(saving = false, saveFailed = true) }
             }

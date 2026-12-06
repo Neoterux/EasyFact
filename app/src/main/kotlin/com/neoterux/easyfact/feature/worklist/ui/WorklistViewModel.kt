@@ -136,7 +136,7 @@ class WorklistViewModel internal constructor(
     /** Where the route must go next, each delivered once. */
     val events: Flow<WorklistEvent> = eventChannel.receiveAsFlow()
 
-    private class Period(val shown: YearMonth, val default: YearMonth)
+    private data class Period(val shown: YearMonth, val default: YearMonth)
 
     /**
      * The shown month and the default period. Collecting [defaultPeriod] again on every resume recomputes it from the
@@ -306,7 +306,7 @@ class WorklistViewModel internal constructor(
             write()
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (cause: Throwable) {
+        } catch (@Suppress("TooGenericExceptionCaught") cause: Exception) {
             logger.error(TAG, "worklist ${kind.name.lowercase()} failed", cause)
             failed(kind, row)
             null

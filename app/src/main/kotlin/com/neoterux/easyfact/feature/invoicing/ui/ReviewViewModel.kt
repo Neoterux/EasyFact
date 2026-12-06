@@ -255,7 +255,7 @@ class ReviewViewModel internal constructor(
             outcome is Outcome.Ok
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (failure: Throwable) {
+        } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) {
             logger.error(TAG, WRITE_FAILED, failure)
             false
         }
@@ -307,7 +307,7 @@ class ReviewViewModel internal constructor(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (failure: Throwable) {
+            } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) {
                 logger.error(TAG, COMMIT_FAILED, failure)
             } finally {
                 flags.update { it.copy(committing = false) }
@@ -351,7 +351,7 @@ class ReviewViewModel internal constructor(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (failure: Throwable) {
+            } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) {
                 logger.error(TAG, DISCARD_FAILED, failure)
                 flags.update { it.copy(discardFailed = true) }
             } finally {
@@ -431,7 +431,7 @@ class ReviewViewModel internal constructor(
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (failure: Throwable) {
+        } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) {
             logger.error(TAG, OBSERVE_FAILED, failure)
             // Not onDraftGone(): a read failure is not a vanished draft, and the screen must not leave.
             source.value = Source.Failed

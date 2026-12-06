@@ -208,7 +208,7 @@ class CustomerDetailViewModel internal constructor(
                 mutableState.update { it.copy(dialog = ArchiveDialogUi(stays, stays.plusMonths(1))) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (failure: Throwable) {
+            } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) {
                 logger.error(TAG, "archive dialog months unavailable", failure)
                 mutableState.update { it.copy(archiveFailed = true) }
             }
@@ -243,7 +243,7 @@ class CustomerDetailViewModel internal constructor(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (failure: Throwable) {
+            } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) {
                 logger.error(TAG, "customer archive failed", failure)
                 mutableState.update { it.copy(archiveFailed = true) }
             }
@@ -264,7 +264,7 @@ class CustomerDetailViewModel internal constructor(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (failure: Throwable) {
+            } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) {
                 logger.error(TAG, "customer restore failed", failure)
                 mutableState.update { it.copy(restoreFailed = true) }
             }
@@ -282,7 +282,7 @@ class CustomerDetailViewModel internal constructor(
             mutableState.update { it.copy(unfinished = count) }
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (failure: Throwable) {
+        } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) {
             // The count only enables the button; the repository refuses again inside its own transaction.
             logger.error(TAG, "unfinished count unavailable", failure)
         }
