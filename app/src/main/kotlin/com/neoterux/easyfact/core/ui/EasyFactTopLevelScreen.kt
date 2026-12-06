@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
@@ -128,13 +127,7 @@ private fun TopLevelPreview(selectedTab: TopLevelTab, withFab: Boolean) {
                     onSettings = {},
                     floatingAction = if (withFab) {
                         {
-                            ExtendedFloatingActionButton(
-                                onClick = {},
-                                icon = {
-                                    Icon(painter = painterResource(R.drawable.ic_add), contentDescription = null)
-                                },
-                                text = { Text("Agregar cliente") },
-                            )
+                            LabelledFab(label = stringResource(R.string.customers_add_action), icon = R.drawable.ic_add, onClick = {})
                         }
                     } else {
                         null

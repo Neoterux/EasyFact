@@ -26,8 +26,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -35,7 +33,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -48,6 +45,7 @@ import com.neoterux.easyfact.R
 import com.neoterux.easyfact.core.ui.EasyFactPreviews
 import com.neoterux.easyfact.core.ui.EasyFactTheme
 import com.neoterux.easyfact.core.ui.EasyFactTopLevelScreen
+import com.neoterux.easyfact.core.ui.LabelledFab
 import com.neoterux.easyfact.core.ui.Notice
 import com.neoterux.easyfact.core.ui.NoticeTone
 import com.neoterux.easyfact.core.ui.StatusLabel
@@ -102,10 +100,10 @@ fun TemplatesScreen(state: TemplatesUiState, actions: TemplatesActions) {
             null
         } else {
             {
-                ExtendedFloatingActionButton(
+                LabelledFab(
+                    label = stringResource(R.string.templates_create_action),
+                    icon = R.drawable.ic_add,
                     onClick = actions.onCreateTemplate,
-                    icon = { Icon(painter = painterResource(R.drawable.ic_add), contentDescription = null) },
-                    text = { Text(text = stringResource(R.string.templates_create_action)) },
                 )
             }
         },
