@@ -21,9 +21,12 @@ import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -32,6 +35,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -51,8 +55,10 @@ import com.neoterux.easyfact.R
  *
  * The bar is fixed. [content] sits in the screen's one vertical scroll container, so a screen that grows at a large
  * font scale scrolls here and nowhere else; a screen must not add a second scroll container of its own. Insets are
- * applied once, by the scaffold; a screen pads for nothing but its own 16 dp margin. [onBack] behaves like the
- * system back: it never saves, confirms or applies a default.
+ * applied once, by the scaffold, and they include the on-screen keyboard: the activity is edge to edge, so the window is
+ * not resized and the scaffold shrinks the scroll container to the space above the keyboard, which keeps the focused
+ * field visible and the end of the form (the save button) reachable by scrolling. A screen pads for nothing but its
+ * own 16 dp margin. [onBack] behaves like the system back: it never saves, confirms or applies a default.
  *
  * The bar keeps the stock height. A title long enough to wrap at the largest font scale may clip; every title in
  * this phase is one short noun (unverified until previewed on a device).
@@ -73,6 +79,7 @@ fun EasyFactScreen(
 ) {
     val scrollState = rememberScrollState()
     Scaffold(
+        contentWindowInsets = ScaffoldDefaults.contentWindowInsets.union(WindowInsets.ime),
         topBar = {
             TopAppBar(
                 title = { Text(text = title, modifier = Modifier.semantics { heading() }) },
