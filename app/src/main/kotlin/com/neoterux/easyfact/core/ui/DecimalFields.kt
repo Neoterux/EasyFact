@@ -219,7 +219,8 @@ object MoneyFormatter {
  * one, which the screen's state decides. The help line, or the error when [isError] is set, shares one slot.
  *
  * While [value] is flagged ([DecimalInput.isFlagged]: more than two decimals, or separators that cannot be read
- * unambiguously) the field shows the two-decimal error itself, in place of [supportingText].
+ * unambiguously) the field shows the two-decimal error itself, in place of [supportingText]. A field with
+ * [enabled] false keeps its text but takes no input (the review screen locks it while Emitir is committing).
  */
 @Composable
 fun MoneyField(
@@ -231,6 +232,7 @@ fun MoneyField(
     isError: Boolean = false,
     imeAction: ImeAction = ImeAction.Next,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
+    enabled: Boolean = true,
 ) {
     DecimalTextField(
         value = value,
@@ -242,6 +244,7 @@ fun MoneyField(
         imeAction = imeAction,
         keyboardActions = keyboardActions,
         prefix = "$",
+        enabled = enabled,
     )
 }
 
@@ -260,6 +263,7 @@ fun QuantityField(
     imeAction: ImeAction = ImeAction.Next,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     labelDescription: String? = null,
+    enabled: Boolean = true,
 ) {
     DecimalTextField(
         value = value,
@@ -272,6 +276,7 @@ fun QuantityField(
         keyboardActions = keyboardActions,
         prefix = null,
         labelDescription = labelDescription,
+        enabled = enabled,
     )
 }
 
@@ -287,6 +292,7 @@ private fun DecimalTextField(
     keyboardActions: KeyboardActions,
     prefix: String?,
     labelDescription: String? = null,
+    enabled: Boolean = true,
 ) {
     // Derived from the text on every composition: nothing is remembered, so the field stays stateless.
     val flagged = DecimalInput.isFlagged(value)
@@ -298,6 +304,7 @@ private fun DecimalTextField(
         onValueChange = { typed -> onValueChange(DecimalInput.filter(typed)) },
         modifier = modifier.fillMaxWidth().fieldError(if (fault) shownSupportingText else null),
         label = { Text(label, modifier = labelDescription?.let { name -> Modifier.semantics { contentDescription = name } } ?: Modifier) },
+        enabled = enabled,
         singleLine = true,
         isError = fault,
         // A fault is read politely when it shows up; a plain hint ("Igual que en septiembre") is not an alert.
@@ -358,6 +365,19 @@ private fun QuantityFieldPreview() {
                     supportingText = "Escriba la cantidad.",
                     isError = true,
                 )
+            }
+        }
+    }
+}
+
+@EasyFactPreviews
+@Composable
+private fun DecimalFieldsDisabledPreview() {
+    EasyFactTheme {
+        Surface {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                MoneyField(value = "1234,50", onValueChange = {}, label = "Total sin IVA", enabled = false)
+                QuantityField(value = "12,5", onValueChange = {}, label = "Cantidad", enabled = false)
             }
         }
     }

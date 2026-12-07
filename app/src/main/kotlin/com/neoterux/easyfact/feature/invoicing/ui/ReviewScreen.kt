@@ -289,6 +289,7 @@ private fun LineCard(state: ReviewUiState, line: ReviewLine, index: Int, carried
                 label = stringResource(R.string.review_line_quantity),
                 labelDescription = quantityName,
                 supportingText = carriedMark(line, carriedFrom),
+                enabled = !state.committing,
             )
             line.subtotal?.let { subtotal ->
                 Text(
@@ -348,6 +349,7 @@ private fun LumpSumCard(state: ReviewUiState, line: ReviewLine?, carriedFrom: Ye
                 onValueChange = actions.onLumpSumChange,
                 label = stringResource(R.string.review_lump_sum_field),
                 supportingText = line?.let { carriedMark(it, carriedFrom) },
+                enabled = !state.committing,
             )
         }
     }

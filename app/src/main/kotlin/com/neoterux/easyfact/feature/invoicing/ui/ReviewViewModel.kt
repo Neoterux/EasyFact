@@ -194,6 +194,8 @@ class ReviewViewModel internal constructor(
 
     /** The user typed in the quantity field of template line [lineId]. The text is filtered, shown and queued. */
     fun onQuantityChange(lineId: Long, raw: String) {
+        // Emitir is committing: what is issued was fixed when the button was pressed, so a keystroke is ignored.
+        if (flags.value.committing) return
         val model = current().model ?: return
         // A stale screen must not create an input row for a line the template no longer has.
         if (model.strategy != TemplateStrategy.ITEMISED || model.lines.none { it.lineId == lineId }) return
@@ -205,6 +207,7 @@ class ReviewViewModel internal constructor(
 
     /** The user typed the lump-sum total (the amount before IVA). The text is filtered, shown and queued. */
     fun onLumpSumChange(raw: String) {
+        if (flags.value.committing) return
         val model = current().model ?: return
         if (model.strategy != TemplateStrategy.LUMP_SUM) return
         val text = DecimalInput.filter(raw)

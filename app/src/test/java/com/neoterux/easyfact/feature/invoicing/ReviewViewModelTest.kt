@@ -752,6 +752,55 @@ class ReviewViewModelTest {
     }
 
     @Test
+    fun whileCommittingAQuantityKeystrokeChangesNeitherTheScreenNorTheWrites() {
+        val rig = Rig(initial = snapshot(quantities = mapOf(1L to "1", 2L to "1")))
+        val gate = CompletableDeferred<Unit>()
+        rig.commitGate = gate
+        val model = rig.viewModel()
+        model.onIssue()
+        assertTrue(model.uiState.value.committing)
+        val before = model.uiState.value
+
+        model.onQuantityChange(1L, "9")
+        gate.complete(Unit)
+
+        assertEquals(before.fieldText, model.uiState.value.fieldText)
+        assertTrue(rig.quantityWrites.isEmpty())
+    }
+
+    @Test
+    fun whileCommittingALumpSumKeystrokeChangesNeitherTheScreenNorTheWrites() {
+        val rig = lumpSumRig("100")
+        val gate = CompletableDeferred<Unit>()
+        rig.commitGate = gate
+        val model = rig.viewModel()
+        model.onIssue()
+        assertTrue(model.uiState.value.committing)
+        val before = model.uiState.value
+
+        model.onLumpSumChange("999")
+        gate.complete(Unit)
+
+        assertEquals(before.lumpSumText, model.uiState.value.lumpSumText)
+        assertTrue(rig.lumpWrites.isEmpty())
+    }
+
+    @Test
+    fun whenNotCommittingQuantityAndLumpSumKeystrokesAreShownAndStored() {
+        val rig = Rig(initial = snapshot(quantities = mapOf(1L to "1", 2L to "1")))
+        val model = rig.viewModel()
+        model.onQuantityChange(1L, "4")
+        assertEquals("4", model.uiState.value.fieldText[1L])
+        assertEquals(listOf(1L to BigDecimal("4")), rig.quantityWrites.toList())
+
+        val lump = lumpSumRig("100")
+        val lumpModel = lump.viewModel()
+        lumpModel.onLumpSumChange("55")
+        assertEquals("55", lumpModel.uiState.value.lumpSumText)
+        assertEquals(listOf<BigDecimal?>(BigDecimal("55")), lump.lumpWrites.toList())
+    }
+
+    @Test
     fun theCommitWaitsForEveryQueuedWriteSoItNeverIssuesAStaleDraft() {
         val rig = Rig(initial = snapshot(quantities = mapOf(1L to "1", 2L to "1")))
         val gate = CompletableDeferred<Unit>()
