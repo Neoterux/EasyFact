@@ -208,7 +208,7 @@ private fun ReviewBody(state: ReviewUiState, model: ReviewModel, actions: Review
     EmitirSection(state, lumpSum, actions)
     TextButton(
         onClick = actions.onDiscard,
-        enabled = !state.committing,
+        enabled = !state.inFlight,
         modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
     ) {
@@ -289,7 +289,7 @@ private fun LineCard(state: ReviewUiState, line: ReviewLine, index: Int, carried
                 label = stringResource(R.string.review_line_quantity),
                 labelDescription = quantityName,
                 supportingText = carriedMark(line, carriedFrom),
-                enabled = !state.committing,
+                enabled = !state.inFlight,
             )
             line.subtotal?.let { subtotal ->
                 Text(
@@ -349,7 +349,7 @@ private fun LumpSumCard(state: ReviewUiState, line: ReviewLine?, carriedFrom: Ye
                 onValueChange = actions.onLumpSumChange,
                 label = stringResource(R.string.review_lump_sum_field),
                 supportingText = line?.let { carriedMark(it, carriedFrom) },
-                enabled = !state.committing,
+                enabled = !state.inFlight,
             )
         }
     }
@@ -410,7 +410,7 @@ private fun EmitirSection(state: ReviewUiState, lumpSum: Boolean, actions: Revie
         val noteText = note?.let { reviewString(it) }
         Button(
             onClick = actions.onIssue,
-            enabled = emitir == EmitirState.Enabled && !state.committing,
+            enabled = emitir == EmitirState.Enabled && !state.inFlight,
             modifier = Modifier.fillMaxWidth(),
         ) {
             ButtonLabel(text = stringResource(R.string.review_emitir_action), reason = noteText)
@@ -494,6 +494,7 @@ private fun previewState(
     commitError: CommitError? = null,
     showZeroDialog: Boolean = false,
     showDiscardDialog: Boolean = false,
+    committing: Boolean = false,
 ): ReviewUiState {
     val model = DraftResolver.resolve(snapshot, template, customer)
     return ReviewUiState(
@@ -510,6 +511,7 @@ private fun previewState(
         commitError = commitError,
         showZeroDialog = showZeroDialog,
         showDiscardDialog = showDiscardDialog,
+        committing = committing,
     )
 }
 
@@ -686,6 +688,12 @@ private fun ReviewZeroDialogOpenPreview() = PreviewHost(
 @Composable
 private fun ReviewDiscardDialogOpenPreview() = PreviewHost(
     previewState(snapshot = previewFilled, showDiscardDialog = true),
+)
+
+@EasyFactPreviews
+@Composable
+private fun ReviewCommittingPreview() = PreviewHost(
+    previewState(snapshot = previewFilled, emitir = EmitirState.Enabled, committing = true),
 )
 
 @EasyFactPreviews

@@ -161,7 +161,15 @@ class ReviewViewModel internal constructor(
         val showDiscardDialog: Boolean = false,
         val commitError: CommitError? = null,
         val committing: Boolean = false,
+        val discarding: Boolean = false,
     )
+
+    /**
+     * `true` from the press of Emitir or of the discard confirmation until the screen is left; a commit or discard
+     * that failed clears it. It is the one gate of typing: once either succeeded, navigation follows and the draft is
+     * no longer the user's to edit.
+     */
+    private val Flags.inFlight: Boolean get() = committing || discarding
 
     /** Which stored value a queued write is for. */
     private sealed interface FieldKey {
@@ -194,8 +202,8 @@ class ReviewViewModel internal constructor(
 
     /** The user typed in the quantity field of template line [lineId]. The text is filtered, shown and queued. */
     fun onQuantityChange(lineId: Long, raw: String) {
-        // Emitir is committing: what is issued was fixed when the button was pressed, so a keystroke is ignored.
-        if (flags.value.committing) return
+        // A commit or a discard is under way (or has succeeded and navigation follows): a keystroke is ignored.
+        if (flags.value.inFlight) return
         val model = current().model ?: return
         // A stale screen must not create an input row for a line the template no longer has.
         if (model.strategy != TemplateStrategy.ITEMISED || model.lines.none { it.lineId == lineId }) return
@@ -207,7 +215,7 @@ class ReviewViewModel internal constructor(
 
     /** The user typed the lump-sum total (the amount before IVA). The text is filtered, shown and queued. */
     fun onLumpSumChange(raw: String) {
-        if (flags.value.committing) return
+        if (flags.value.inFlight) return
         val model = current().model ?: return
         if (model.strategy != TemplateStrategy.LUMP_SUM) return
         val text = DecimalInput.filter(raw)
@@ -235,6 +243,10 @@ class ReviewViewModel internal constructor(
     private suspend fun drain(): Boolean {
         val id = draftId ?: return true
         while (true) {
+            // A discard waits for the writer, and a screen that has left has nothing to store for: nothing more is
+            // stored for a draft that may be about to go away or is gone. A draft left behind when its template or
+            // customer vanished is unreachable from this screen, so a value dropped for it is never shown again.
+            if (flags.value.discarding || synchronized(navigationLock) { left }) return true
             val batch = synchronized(pendingLock) { pending.entries.map { it.key to it.value }.also { pending.clear() } }
             if (batch.isEmpty()) return true
             var failed = false
@@ -313,7 +325,8 @@ class ReviewViewModel internal constructor(
             } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) {
                 logger.error(TAG, COMMIT_FAILED, failure)
             } finally {
-                flags.update { it.copy(committing = false) }
+                // After a success it stays set: the screen is about to be replaced and must not take keystrokes.
+                if (navigateTo == null) flags.update { it.copy(committing = false) }
                 endBusy(navigateTo)
             }
         }
@@ -331,20 +344,26 @@ class ReviewViewModel internal constructor(
         flags.update { it.copy(showDiscardDialog = false) }
     }
 
-    /** The user confirmed: queued writes are dropped and the draft is deleted. */
+    /**
+     * The user confirmed: the draft is deleted. Typing is gated and the writer stops storing while it runs; the queued
+     * values are dropped only once the deletion succeeded, and are stored again if it did not.
+     */
     fun onDiscardConfirmed() {
         flags.update { it.copy(showDiscardDialog = false, discardFailed = false) }
+        // Unreachable in practice: the discard action is only on screen once a draft has been resolved, and the draft
+        // id is set before that. A silent return is therefore not a hidden failure and needs no message.
         val id = draftId ?: return
         if (!tryBeginBusy()) return
-        // Dropped before waiting for the writer, so the write in flight is the last one that is attempted.
-        synchronized(pendingLock) { pending.clear() }
+        flags.update { it.copy(discarding = true) }
         appScope.launch(io) {
             var navigateTo: ReviewEvent? = null
+            var leaving = false
             try {
                 val discarded = writer.withLock {
-                    // What the user typed belongs to a draft that is going away; storing it would only fail.
-                    synchronized(pendingLock) { pending.clear() }
-                    discardDraft(id)
+                    val outcome = discardDraft(id)
+                    // What the user typed belongs to a draft that is gone; storing it would only fail.
+                    if (outcome is Outcome.Ok) synchronized(pendingLock) { pending.clear() }
+                    outcome
                 }
                 if (discarded is Outcome.Ok) {
                     flags.update { it.copy(autosaveFailed = false) }
@@ -358,8 +377,12 @@ class ReviewViewModel internal constructor(
                 logger.error(TAG, DISCARD_FAILED, failure)
                 flags.update { it.copy(discardFailed = true) }
             } finally {
-                endBusy(navigateTo)
+                // After a success it stays set until the screen is left.
+                if (navigateTo == null) flags.update { it.copy(discarding = false) }
+                leaving = endBusy(navigateTo)
             }
+            // The draft stays, so whatever was held back while the discard ran is stored now.
+            if (!leaving) flushPending()
         }
     }
 
@@ -378,8 +401,9 @@ class ReviewViewModel internal constructor(
     /**
      * Ends the commit or discard. [navigateTo] is its own destination, if it succeeded. While one runs, the draft
      * disappearing is expected and is not announced; if it failed after the draft vanished anyway, the screen leaves.
+     * Returns `true` when the screen is leaving or has left, so a caller has nothing left to store.
      */
-    private fun endBusy(navigateTo: ReviewEvent?) {
+    private fun endBusy(navigateTo: ReviewEvent?): Boolean {
         val send = synchronized(navigationLock) {
             busy = false
             when {
@@ -390,6 +414,7 @@ class ReviewViewModel internal constructor(
             }?.also { left = true }
         }
         send?.let { eventChannel.trySend(it) }
+        return send != null || synchronized(navigationLock) { left }
     }
 
     private fun onDraftGone() {
@@ -465,6 +490,7 @@ class ReviewViewModel internal constructor(
             showDiscardDialog = state.showDiscardDialog,
             commitError = state.commitError,
             committing = state.committing,
+            discarding = state.discarding,
         )
         return when (src) {
             Source.Loading -> base.copy(emitir = emitirFor(null))

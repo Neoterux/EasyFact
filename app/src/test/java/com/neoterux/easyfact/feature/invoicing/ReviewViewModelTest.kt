@@ -712,7 +712,8 @@ class ReviewViewModelTest {
         model.onIssue()
 
         assertEquals(listOf<ReviewEvent>(ReviewEvent.OpenDocument(9L)), rig.events.toList())
-        assertFalse(model.uiState.value.committing)
+        // Stays set after a success: the screen is being replaced and must not take keystrokes meanwhile.
+        assertTrue(model.uiState.value.committing)
     }
 
     @Test
@@ -895,6 +896,103 @@ class ReviewViewModelTest {
         // Only the write already in flight finished; the queued one died with the draft.
         assertEquals(1, rig.quantityWrites.size)
         assertEquals(listOf<ReviewEvent>(ReviewEvent.Back), rig.events.toList())
+    }
+
+    @Test
+    fun aDiscardThatReturnsAnErrorKeepsTheTypedValuesInTheWriteQueue() {
+        val rig = Rig()
+        rig.discardResult = Outcome.Err(DraftWriteError.NotADraft)
+        val gate = CompletableDeferred<Unit>()
+        rig.writeGate = gate
+        val model = rig.viewModel()
+
+        model.onQuantityChange(1L, "1") // in flight
+        model.onQuantityChange(1L, "2") // queued behind it
+        model.onDiscardConfirmed()
+        gate.complete(Unit)
+
+        assertTrue(model.uiState.value.discardFailed)
+        assertEquals("2", model.uiState.value.fieldText[1L])
+        assertEquals(listOf(BigDecimal("1"), BigDecimal("2")), rig.quantityWrites.map { it.second })
+        assertTrue(rig.events.isEmpty())
+    }
+
+    @Test
+    fun aDiscardThatThrowsKeepsTheTypedValuesInTheWriteQueue() {
+        val rig = Rig()
+        rig.beforeDiscardReturns = { throw IllegalStateException("synthetic storage failure") }
+        val gate = CompletableDeferred<Unit>()
+        rig.writeGate = gate
+        val model = rig.viewModel()
+
+        model.onQuantityChange(1L, "1") // in flight
+        model.onQuantityChange(1L, "2") // queued behind it
+        model.onDiscardConfirmed()
+        gate.complete(Unit)
+
+        assertTrue(model.uiState.value.discardFailed)
+        assertEquals(listOf(BigDecimal("1"), BigDecimal("2")), rig.quantityWrites.map { it.second })
+        assertTrue(rig.events.isEmpty())
+    }
+
+    @Test
+    fun aKeystrokeWhileADiscardIsInFlightIsIgnored() {
+        val rig = Rig()
+        rig.discardResult = Outcome.Err(DraftWriteError.NotADraft)
+        val model = rig.viewModel()
+        rig.beforeDiscardReturns = { model.onQuantityChange(1L, "9") }
+
+        model.onDiscardConfirmed()
+
+        // The discard failed, so the screen stays: the ignored keystroke must be neither shown nor stored.
+        assertTrue(rig.quantityWrites.isEmpty())
+        assertTrue(model.uiState.value.fieldText[1L] != "9")
+    }
+
+    @Test
+    fun aDiscardThatFailsAfterTheDraftVanishedLeavesWithoutStoringAnything() {
+        val rig = Rig()
+        rig.discardResult = Outcome.Err(DraftWriteError.NotADraft)
+        val gate = CompletableDeferred<Unit>()
+        rig.writeGate = gate
+        val model = rig.viewModel()
+        model.onQuantityChange(1L, "1") // in flight
+        model.onQuantityChange(1L, "2") // queued behind it
+        model.onDiscardConfirmed() // waits for the writer held at the gate
+        rig.draft.value = null // the draft vanishes while the discard is pending: announced only when it ends
+        assertTrue(rig.events.isEmpty())
+        gate.complete(Unit)
+
+        assertEquals(listOf<ReviewEvent>(ReviewEvent.Back), rig.events.toList())
+        assertEquals(listOf(BigDecimal("1")), rig.quantityWrites.map { it.second })
+        assertFalse(model.uiState.value.autosaveFailed)
+        assertTrue(rig.logged.none { it.contains("write") })
+    }
+
+    @Test
+    fun aKeystrokeAfterASuccessfulCommitBeforeNavigationIsIgnored() {
+        val rig = Rig(initial = snapshot(quantities = mapOf(1L to "1", 2L to "1")))
+        val model = rig.viewModel()
+
+        model.onIssue()
+        assertEquals(listOf<ReviewEvent>(ReviewEvent.OpenDocument(9L)), rig.events.toList())
+        model.onQuantityChange(1L, "9")
+
+        assertTrue(rig.quantityWrites.isEmpty())
+        assertFalse(model.uiState.value.autosaveFailed)
+        assertEquals("1", model.uiState.value.fieldText[1L])
+    }
+
+    @Test
+    fun aFailedDiscardMakesTheFieldsEditableAgain() {
+        val rig = Rig()
+        rig.discardResult = Outcome.Err(DraftWriteError.NotADraft)
+        val model = rig.viewModel()
+
+        model.onDiscardConfirmed()
+        model.onQuantityChange(1L, "7")
+
+        assertEquals(BigDecimal("7"), rig.quantityWrites.last().second)
     }
 
     // --- Privacy -------------------------------------------------------------------------------------------------

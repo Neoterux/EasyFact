@@ -57,7 +57,8 @@ sealed interface EmitirState {
  * touched, as stored; [lumpSumText] is the same for a lump-sum total. [model] is `null` while [loading], after a read
  * failure ([loadFailed]) and once the draft is [gone]. [issueDate] is shown as text only: the real date is taken at issue (ISSUE-04).
  * [autosaveFailed] and [discardFailed] drive the two inline notices of the autosave slot. [committing] is `true`
- * while a commit is in flight, so the screen can disable the button and a second press cannot start another.
+ * while a commit is in flight, so the screen can disable the button and a second press cannot start another;
+ * [discarding] is the same for a discard.
  *
  * [toString] is a fixed string: the model holds the customer's name and every amount.
  */
@@ -74,9 +75,13 @@ data class ReviewUiState(
     val showDiscardDialog: Boolean = false,
     val commitError: CommitError? = null,
     val committing: Boolean = false,
+    val discarding: Boolean = false,
     val gone: Boolean = false,
     val loadFailed: Boolean = false,
 ) {
+    /** `true` while a commit or a discard runs or has succeeded: the fields and actions are disabled. */
+    val inFlight: Boolean get() = committing || discarding
+
     override fun toString(): String = "ReviewUiState(redacted)"
 }
 
