@@ -54,8 +54,9 @@ object TaxpayerWarnings {
     /**
      * Makes a string from the untrusted SRI lookup safe to show and to store: tab, CR and LF become spaces, every
      * other control character and every format character (bidirectional overrides, zero-width space, byte-order
-     * mark) is dropped, the ends are trimmed and the result is cut at [MAX_LOOKUP_TEXT] without splitting a
-     * surrogate pair. Returns `null` when nothing is left. The form and the store both use it, so they agree.
+     * mark) is dropped, leading whitespace is skipped so it never eats into the cap, the text is cut at
+     * [MAX_LOOKUP_TEXT] without splitting a surrogate pair, then trailing whitespace is trimmed.
+     * Returns `null` when nothing is left. The form and the store both use it, so they agree.
      */
     fun cleanLookupText(raw: String?): String? {
         if (raw == null) return null
@@ -65,8 +66,10 @@ object TaxpayerWarnings {
             val cp = raw.codePointAt(i)
             i += Character.charCount(cp)
             when {
-                cp == '\t'.code || cp == '\r'.code || cp == '\n'.code -> out.append(' ')
+                cp == '\t'.code || cp == '\r'.code || cp == '\n'.code ->
+                    if (out.isNotEmpty()) out.append(' ')
                 Character.isISOControl(cp) || Character.getType(cp) == Character.FORMAT.toInt() -> Unit
+                out.isEmpty() && (Character.isWhitespace(cp) || Character.isSpaceChar(cp)) -> Unit
                 else -> out.appendCodePoint(cp)
             }
         }

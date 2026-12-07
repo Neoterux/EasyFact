@@ -123,4 +123,30 @@ class TaxpayerWarningsTest {
         val raw = "\uDB40\uDC01SUS\uDB40\uDC41PENDIDO\uD834\uDD73"
         assertEquals("SUSPENDIDO", TaxpayerWarnings.cleanLookupText(raw))
     }
+
+    @Test
+    fun leadingSpacesDoNotCountTowardTheCap() {
+        assertEquals("ACTIVO", TaxpayerWarnings.cleanLookupText(" ".repeat(250) + "ACTIVO"))
+    }
+
+    @Test
+    fun leadingNewlinesDoNotCountTowardTheCap() {
+        assertEquals("SI", TaxpayerWarnings.cleanLookupText("\n".repeat(250) + "SI"))
+    }
+
+    @Test
+    fun leadingSpacesThenALongRunKeepsExactlyTheCap() {
+        val cleaned = TaxpayerWarnings.cleanLookupText(" ".repeat(250) + "A".repeat(300))
+        assertEquals("A".repeat(TaxpayerWarnings.MAX_LOOKUP_TEXT), cleaned)
+    }
+
+    @Test
+    fun leadingNonBreakingSpacesDoNotCountTowardTheCap() {
+        assertEquals("ACTIVO", TaxpayerWarnings.cleanLookupText("\u00A0".repeat(250) + "ACTIVO"))
+    }
+
+    @Test
+    fun leadingWhitespaceMixedWithFormatAndControlCharsDoesNotCountTowardTheCap() {
+        assertEquals("ACTIVO", TaxpayerWarnings.cleanLookupText("\u200B" + " ".repeat(250) + "\u0000ACTIVO"))
+    }
 }
