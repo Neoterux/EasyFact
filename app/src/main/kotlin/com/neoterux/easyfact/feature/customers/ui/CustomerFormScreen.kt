@@ -96,6 +96,7 @@ import com.neoterux.easyfact.invoicing.identification.EmailVerdict
 import com.neoterux.easyfact.invoicing.identification.IdentificationVerdict
 import com.neoterux.easyfact.invoicing.setup.ItemState
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
 
 /** The test tags of the form's controls, for the tests that look for them. */
 object CustomerFormTags {
@@ -413,6 +414,9 @@ private fun FocusFirstInvalidOnRefusedSave(state: CustomerFormUiState, fields: F
             handedBack = true
             target.requester.requestFocus()
         } catch (@Suppress("SwallowedException") detached: IllegalStateException) {
+            // CancellationException is an IllegalStateException on the JVM: the effect's own cancellation (from
+            // withFrameNanos) must propagate, not be mistaken for a detached field.
+            if (detached is CancellationException) throw detached
             // The field left the screen between the choice and the request: nothing to focus.
         } finally {
             // Also on cancellation: the holder must neither stay focusable nor keep focus.
