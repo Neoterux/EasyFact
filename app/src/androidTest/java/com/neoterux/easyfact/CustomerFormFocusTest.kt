@@ -372,6 +372,29 @@ class CustomerFormFocusTest {
         composeRule.onNodeWithTag(CustomerFormTags.NUMBER).assertIsFocused()
     }
 
+    /**
+     * After process death with a model whose counter starts again at zero (no errors restored), the screen's restored
+     * handled count resynchronises on the first composition, so the first refusal of the new session still moves focus.
+     */
+    @Test
+    fun afterProcessDeathAModelCounterThatRestartsAtZeroStillMovesFocusOnTheFirstRefusal() {
+        val tester = StateRestorationTester(composeRule)
+        var state by mutableStateOf(invalid.copy(failedSaves = 1))
+        tester.setContent {
+            EasyFactTheme { CustomerFormScreen(state = state, actions = CustomerFormActions.None) }
+        }
+        composeRule.waitForIdle()
+
+        state = invalid.copy(errors = emptyMap(), failedSaves = 0)
+        tester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(CustomerFormTags.NUMBER).assertIsNotFocused()
+
+        state = state.refused(invalid.errors)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(CustomerFormTags.NUMBER).assertIsFocused()
+    }
+
     @Test
     fun aBuiltInCustomerWithAnEmailFaultFocusesTheEmail() {
         val builtIn = CustomerFormUiState(
