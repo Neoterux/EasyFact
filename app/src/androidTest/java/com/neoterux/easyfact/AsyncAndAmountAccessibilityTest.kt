@@ -93,6 +93,9 @@ class AsyncAndAmountAccessibilityTest {
 
     private fun string(id: Int) = InstrumentationRegistry.getInstrumentation().targetContext.getString(id)
 
+    private fun warningCount(count: Int) = InstrumentationRegistry.getInstrumentation().targetContext.resources
+        .getQuantityString(R.plurals.customer_form_lookup_warning_count, count, count)
+
     private fun AccessibilityNodeInfo.descendants(): List<AccessibilityNodeInfo> = buildList {
         add(this@descendants)
         for (i in 0 until childCount) getChild(i)?.let { addAll(it.descendants()) }
@@ -148,7 +151,7 @@ class AsyncAndAmountAccessibilityTest {
         assertEquals(id, composeRule.onNodeWithTag(CustomerFormTags.LOOKUP_STATUS).fetchSemanticsNode().id)
         val said = mergedTexts(CustomerFormTags.LOOKUP_STATUS)
         assertTrue(said.toString(), said.any { it.startsWith("No se pudo consultar") } && said.any { it.startsWith("Sin conexión") })
-        assertTrue("no warnings, so no count line: $said", said.none { it.startsWith("Hay ") })
+        assertTrue("no warnings, so no count line: $said", said.none { line -> (1..3).any { line.startsWith(warningCount(it)) } })
         // The retry button is its own stop, outside the status.
         composeRule.onNodeWithTag(CustomerFormTags.LOOKUP_RETRY).assertExists()
     }
@@ -168,7 +171,7 @@ class AsyncAndAmountAccessibilityTest {
 
         assertEquals("the same node, so the text change is announced", id, composeRule.onNodeWithTag(CustomerFormTags.LOOKUP_STATUS).fetchSemanticsNode().id)
         val said = mergedTexts(CustomerFormTags.LOOKUP_STATUS)
-        assertTrue(said.toString(), said.any { it.startsWith("Hay 1 aviso sobre este contribuyente") })
+        assertTrue(said.toString(), said.any { it.startsWith(warningCount(1)) })
     }
 
     @Test
@@ -188,7 +191,7 @@ class AsyncAndAmountAccessibilityTest {
 
         assertEquals(id, composeRule.onNodeWithTag(CustomerFormTags.LOOKUP_STATUS).fetchSemanticsNode().id)
         val said = mergedTexts(CustomerFormTags.LOOKUP_STATUS)
-        assertTrue(said.toString(), said.any { it.startsWith("Hay 1 aviso sobre este contribuyente") })
+        assertTrue(said.toString(), said.any { it.startsWith(warningCount(1)) })
     }
 
     @Test
@@ -208,7 +211,7 @@ class AsyncAndAmountAccessibilityTest {
 
         assertEquals(id, composeRule.onNodeWithTag(CustomerFormTags.LOOKUP_STATUS).fetchSemanticsNode().id)
         val said = mergedTexts(CustomerFormTags.LOOKUP_STATUS)
-        assertTrue(said.toString(), said.any { it.startsWith("Hay 2 avisos") })
+        assertTrue(said.toString(), said.any { it.startsWith(warningCount(2)) })
     }
 
     @Test
@@ -225,7 +228,7 @@ class AsyncAndAmountAccessibilityTest {
         composeRule.waitForIdle()
 
         assertEquals("the node was there before its text", id, composeRule.onNodeWithTag(CustomerFormTags.NAME_CLEARED_NOTICE).fetchSemanticsNode().id)
-        assertTrue(mergedTexts(CustomerFormTags.NAME_CLEARED_NOTICE).any { it.startsWith("Se borró el nombre") })
+        assertTrue(mergedTexts(CustomerFormTags.NAME_CLEARED_NOTICE).any { it.startsWith(string(R.string.customer_form_name_cleared)) })
         // The field itself is never a live region: it would re-announce on every keystroke.
         val field = composeRule.onNodeWithTag(CustomerFormTags.NAME, useUnmergedTree = true).fetchSemanticsNode().config
         assertFalse("the name field is not a live region", field.contains(SemanticsProperties.LiveRegion))
@@ -339,6 +342,9 @@ class AsyncAndAmountAccessibilityTest {
     @Test
     fun disabledTemplateSaveButtonSaysWhatIsMissing() {
         composeRule.setContent { EasyFactTheme { TemplateEditorScreen(state = editorState(EditorStep.OVERVIEW), actions = TemplateEditorActions()) } }
+        // The overview scrolls: in landscape the button sits below the fold, and the platform accessibility tree
+        // leaves it out until it is scrolled into view.
+        composeRule.onNode(hasText(string(R.string.templates_save_action))).performScrollTo()
         val named = carriers(string(R.string.templates_save_action))
         assertTrue(named.toString(), named.isNotEmpty() && named.all { said -> said.any { it.contains("Falta") } })
     }
@@ -357,6 +363,7 @@ class AsyncAndAmountAccessibilityTest {
             model = EditorModel(saved = saved, applied = saved.copy(name = "Changed"), step = EditorStep.OVERVIEW, stepIndex = null),
         )
         composeRule.setContent { EasyFactTheme { TemplateEditorScreen(state = state, actions = TemplateEditorActions()) } }
+        composeRule.onNode(hasText(string(R.string.templates_duplicate_action))).performScrollTo()
         val named = carriers(string(R.string.templates_duplicate_action))
         assertTrue(named.toString(), named.isNotEmpty() && named.all { said -> said.any { it.contains(string(R.string.templates_duplicate_save_first)) } })
     }
