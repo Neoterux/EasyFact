@@ -162,6 +162,7 @@ class CustomerFormViewModel internal constructor(
             it.copy(
                 legalName = text,
                 nameSource = LookupStateMachine.onNameTyped(text),
+                nameClearedByIdentityChange = false,
                 errors = it.errors - CustomerField.LEGAL_NAME,
                 dirty = true,
             )
@@ -248,7 +249,7 @@ class CustomerFormViewModel internal constructor(
                     if (toRecord != null) recordGuarded(outcome.value, toRecord.record, toRecord.at)
                     pending = null
                     deferredPrefill = null
-                    mutableState.update { it.copy(saving = false, dirty = false) }
+                    mutableState.update { it.copy(saving = false, dirty = false, nameClearedByIdentityChange = false) }
                     eventChannel.send(CustomerFormEvent.Saved)
                 }
                 is Outcome.Err -> {
@@ -291,6 +292,7 @@ class CustomerFormViewModel internal constructor(
             it.copy(
                 legalName = if (stalePrefill) "" else it.legalName,
                 nameSource = if (stalePrefill) NameSource.Empty else source,
+                nameClearedByIdentityChange = stalePrefill || it.nameClearedByIdentityChange,
                 duplicate = null,
                 lookup = LookupState.Waiting,
                 warnings = emptyList(),
@@ -318,7 +320,12 @@ class CustomerFormViewModel internal constructor(
         val (name, source) = LookupStateMachine.prefillName(state.legalName, state.nameSource, record)
         if (name == state.legalName) return
         mutableState.update {
-            it.copy(legalName = name, nameSource = source, errors = it.errors - CustomerField.LEGAL_NAME)
+            it.copy(
+                legalName = name,
+                nameSource = source,
+                nameClearedByIdentityChange = false,
+                errors = it.errors - CustomerField.LEGAL_NAME,
+            )
         }
     }
 
@@ -362,6 +369,7 @@ class CustomerFormViewModel internal constructor(
                 lookup = next,
                 legalName = name,
                 nameSource = source,
+                nameClearedByIdentityChange = it.nameClearedByIdentityChange && name == state.legalName,
                 errors = if (name != state.legalName) it.errors - CustomerField.LEGAL_NAME else it.errors,
                 warnings = warnings,
                 warningsCheckedAt = at,

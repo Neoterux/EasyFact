@@ -15,6 +15,7 @@
     <string name="customer_form_type_consumidor_final">Consumidor final</string>
     <string name="customer_form_number_label">Número de identificación</string>
     <string name="customer_form_name_label">Nombre o razón social</string>
+    <string name="customer_form_name_cleared">Se borró el nombre porque cambió la identificación. Consulte de nuevo o escríbalo.</string>
     <string name="customer_form_name_prefilled">Nombre tomado del SRI. Puede cambiarlo.</string>
     <string name="customer_form_email_label">Correo para facturas</string>
     <string name="customer_form_email_help">Es el correo de su cliente. Ahí recibirá la factura.</string>

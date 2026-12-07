@@ -19,6 +19,7 @@ package com.neoterux.easyfact.feature.customers.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -106,6 +107,7 @@ object CustomerFormTags {
     const val LOOKUP_STATUS = "customer-form-lookup-status"
     const val LOOKUP_RETRY = "customer-form-lookup-retry"
     const val NAME = "customer-form-name"
+    const val NAME_CLEARED_NOTICE = "customer-form-name-cleared-notice"
     const val EMAIL = "customer-form-email"
     const val EXTRA_ADD = "customer-form-extra-add"
     const val ADDRESS = "customer-form-address"
@@ -534,18 +536,40 @@ private fun NameField(
     val source = state.nameSource
     val prefilled = source is NameSource.Prefilled && state.legalName == source.value
     val message = error ?: if (prefilled) stringResource(R.string.customer_form_name_prefilled) else null
-    OutlinedTextField(
-        value = state.legalName,
-        onValueChange = onChange,
-        readOnly = state.saving,
-        label = { Text(stringResource(R.string.customer_form_name_label)) },
-        supportingText = message?.let { text -> { Text(text) } },
-        isError = error != null,
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
-        keyboardActions = keyboardActions,
-        modifier = Modifier.fillMaxWidth().fieldError(error).tracked(focusRequester).testTag(CustomerFormTags.NAME),
-    )
+    // No spacing: the notice node is always there and empty most of the time, so it must not leave a gap.
+    Column(modifier = Modifier.fillMaxWidth()) {
+        OutlinedTextField(
+            value = state.legalName,
+            onValueChange = onChange,
+            readOnly = state.saving,
+            label = { Text(stringResource(R.string.customer_form_name_label)) },
+            supportingText = message?.let { text -> { Text(text) } },
+            isError = error != null,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+            keyboardActions = keyboardActions,
+            modifier = Modifier.fillMaxWidth().fieldError(error).tracked(focusRequester).testTag(CustomerFormTags.NAME),
+        )
+        // A sibling of the field, not part of it: inside the field's supporting text a live region would merge into the
+        // editable node. The node is always there so the text appearing is what a screen reader announces, politely.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .mergedRow()
+                .politeStatus()
+                .testTag(CustomerFormTags.NAME_CLEARED_NOTICE),
+        ) {
+            if (state.nameClearedByIdentityChange) {
+                Text(
+                    text = stringResource(R.string.customer_form_name_cleared),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+    }
 }
 
 /** One extra email: the field full width and, under it, its own remove button, so a large font never squeezes the field. */
@@ -754,6 +778,23 @@ private fun CustomerFormLookupNotFoundPreview() = PreviewHost(
 @Composable
 private fun CustomerFormLookupUnexpectedPreview() = PreviewHost(
     previewFilled.copy(lookup = LookupState.Failed(LookupFailure.UNEXPECTED_BODY)),
+)
+
+@EasyFactPreviews
+@Composable
+private fun CustomerFormNameClearedNoticePreview() = PreviewHost(
+    previewFilled.copy(legalName = "", nameSource = NameSource.Empty, nameClearedByIdentityChange = true),
+)
+
+@EasyFactPreviews
+@Composable
+private fun CustomerFormNameClearedNoticeWithRequiredErrorPreview() = PreviewHost(
+    previewFilled.copy(
+        legalName = "",
+        nameSource = NameSource.Empty,
+        nameClearedByIdentityChange = true,
+        errors = mapOf(CustomerField.LEGAL_NAME to CustomerFieldError.Required(CustomerField.LEGAL_NAME)),
+    ),
 )
 
 @EasyFactPreviews

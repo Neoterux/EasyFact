@@ -45,6 +45,9 @@ data class CustomerFormTarget(val customerId: Long?)
  *   condition the SRI reported earlier (CUST-07), and they are cleared only when the identification itself changes.
  * - [templateOverflow] names the templates a typed address or phone would push past the document's entry cap
  *   (D-25); it informs and never blocks.
+ * - [nameClearedByIdentityChange] is set when an identification edit cleared a name the lookup had prefilled and
+ *   the user never touched; the form tells the user why the name went. Typing a name, a later prefill or a saved
+ *   customer clears it again.
  * - [builtIn] is consumidor final: type, number and name are read-only.
  * - [failedSaves] counts the saves refused because a field is invalid (a field fault or a duplicate). It only ever
  *   grows, so the screen sees a change on every refusal, even when the same field fails twice, and moves focus to
@@ -64,6 +67,7 @@ data class CustomerFormUiState(
     val notes: String = "",
     val builtIn: Boolean = false,
     val nameSource: NameSource = NameSource.Empty,
+    val nameClearedByIdentityChange: Boolean = false,
     val errors: Map<CustomerField, CustomerFieldError> = emptyMap(),
     val extraEmailErrors: Map<Int, CustomerFieldError.Email> = emptyMap(),
     val duplicate: CustomerSaveError.DuplicateIdentification? = null,

@@ -398,6 +398,183 @@ class CustomerFormViewModelTest {
         assertEquals(NameSource.Typed, model.uiState.value.nameSource)
     }
 
+    // --- the cleared-name notice (owner decision: clear with a notice) -------------------------------
+
+    @Test
+    fun clearingAnUntouchedPrefillOnAnIdentityEditRaisesTheNotice() = runTest {
+        val model = viewModel()
+        model.typeNumber(ruc)
+        assertFalse(model.uiState.value.nameClearedByIdentityChange)
+        lookup.gate = CompletableDeferred()
+
+        model.onNumberChange(SyntheticIdNumbers.privateRuc(8))
+
+        assertEquals("", model.uiState.value.legalName)
+        assertTrue(model.uiState.value.nameClearedByIdentityChange)
+    }
+
+    @Test
+    fun theNoticeIsNotRaisedForATypedAnEditedOrAnEmptyName() = runTest {
+        val typed = viewModel()
+        typed.onNameChange("Typed Customer S.A.")
+        typed.typeNumber(ruc)
+        lookup.gate = CompletableDeferred()
+        typed.onNumberChange(SyntheticIdNumbers.privateRuc(8))
+        assertFalse("typed name", typed.uiState.value.nameClearedByIdentityChange)
+
+        lookup.gate = null
+        val edited = viewModel()
+        edited.typeNumber(ruc)
+        edited.onNameChange("TEST TAXPAYER S.A")
+        lookup.gate = CompletableDeferred()
+        edited.onNumberChange(SyntheticIdNumbers.privateRuc(8))
+        assertFalse("edited prefill", edited.uiState.value.nameClearedByIdentityChange)
+
+        val empty = viewModel()
+        empty.onNumberChange(ruc)
+        assertFalse("nothing to clear", empty.uiState.value.nameClearedByIdentityChange)
+    }
+
+    @Test
+    fun theNoticeIsNotRaisedForAStoredName() = runTest {
+        val id = existingCustomer(name = "Stored Customer S.A.")
+        lookup.gate = CompletableDeferred()
+        val model = viewModel(CustomerFormTarget(id))
+        model.uiState.first { !it.loading }
+
+        model.onNumberChange(SyntheticIdNumbers.privateRuc(8))
+
+        assertEquals("Stored Customer S.A.", model.uiState.value.legalName)
+        assertFalse(model.uiState.value.nameClearedByIdentityChange)
+    }
+
+    @Test
+    fun typingInTheNameClearsTheNotice() = runTest {
+        val model = viewModel()
+        model.typeNumber(ruc)
+        lookup.gate = CompletableDeferred()
+        model.onNumberChange(SyntheticIdNumbers.privateRuc(8))
+        assertTrue(model.uiState.value.nameClearedByIdentityChange)
+
+        model.onNameChange("T")
+
+        assertFalse(model.uiState.value.nameClearedByIdentityChange)
+    }
+
+    @Test
+    fun aLaterPrefillClearsTheNotice() = runTest {
+        val model = viewModel()
+        model.typeNumber(ruc)
+        val gate = CompletableDeferred<Unit>()
+        lookup.gate = gate
+        model.onNumberChange(SyntheticIdNumbers.privateRuc(8))
+        assertTrue(model.uiState.value.nameClearedByIdentityChange)
+
+        gate.complete(Unit)
+        model.uiState.first { it.lookup is LookupState.Found }
+
+        assertEquals("TEST TAXPAYER S.A.", model.uiState.value.legalName)
+        assertFalse(model.uiState.value.nameClearedByIdentityChange)
+    }
+
+    private suspend fun CustomerFormViewModel.withNoticeRaised(): CompletableDeferred<Unit> {
+        typeNumber(ruc)
+        val gate = CompletableDeferred<Unit>()
+        lookup.gate = gate
+        onNumberChange(SyntheticIdNumbers.privateRuc(8))
+        assertTrue(uiState.value.nameClearedByIdentityChange)
+        return gate
+    }
+
+    @Test
+    fun aFailedLookupKeepsTheNotice() = runTest {
+        val model = viewModel()
+        val gate = model.withNoticeRaised()
+        lookup.answer = { LookupResult.Failed(LookupFailure.OFFLINE) }
+
+        gate.complete(Unit)
+        model.uiState.first { it.lookup is LookupState.Failed }
+
+        assertTrue(model.uiState.value.nameClearedByIdentityChange)
+    }
+
+    @Test
+    fun aSecondIdentityEditKeepsTheNotice() = runTest {
+        val model = viewModel()
+        model.withNoticeRaised()
+
+        model.onNumberChange(SyntheticIdNumbers.privateRuc(9))
+
+        assertEquals("", model.uiState.value.legalName)
+        assertTrue(model.uiState.value.nameClearedByIdentityChange)
+    }
+
+    @Test
+    fun revertingTheIdentificationKeepsTheNoticeUntilAPrefillClearsIt() = runTest {
+        val model = viewModel()
+        model.withNoticeRaised()
+        val gate = CompletableDeferred<Unit>()
+        lookup.gate = gate
+
+        model.onNumberChange(ruc)
+        assertTrue(model.uiState.value.nameClearedByIdentityChange)
+
+        gate.complete(Unit)
+        model.uiState.first { it.lookup is LookupState.Found }
+        assertEquals("TEST TAXPAYER S.A.", model.uiState.value.legalName)
+        assertFalse(model.uiState.value.nameClearedByIdentityChange)
+    }
+
+    @Test
+    fun aDeferredPrefillAppliedAfterARefusedSaveClearsTheNotice() = runTest {
+        val saveGate = CompletableDeferred<Unit>()
+        val model = viewModel(saveCustomer = { input ->
+            saveGate.await()
+            repository.save(input)
+        })
+        val lookupGate = model.withNoticeRaised()
+        model.onEmailChange("customer@example.com")
+
+        model.save()
+        assertTrue(model.uiState.value.saving)
+        lookupGate.complete(Unit)
+        model.uiState.first { it.lookup is LookupState.Found }
+        assertTrue("the prefill waits for the save", model.uiState.value.nameClearedByIdentityChange)
+        saveGate.complete(Unit)
+
+        val state = model.uiState.first { !it.saving && it.legalName.isNotEmpty() }
+        assertEquals("TEST TAXPAYER S.A.", state.legalName)
+        assertFalse(state.nameClearedByIdentityChange)
+    }
+
+    @Test
+    fun aLookupThatLeavesTheNameAsItIsLeavesTheNoticeAlone() = runTest {
+        val model = viewModel()
+        val gate = model.withNoticeRaised()
+        lookup.answer = { queried -> LookupResult.Found(RucRecord(queried, null, "ACTIVO", "NO", "NO")) }
+
+        gate.complete(Unit)
+        model.uiState.first { it.lookup is LookupState.Found }
+
+        assertEquals("", model.uiState.value.legalName)
+        assertTrue(model.uiState.value.nameClearedByIdentityChange)
+    }
+
+    @Test
+    fun aRefusedSaveKeepsTheNoticeBecauseTheNameIsStillMissing() = runTest {
+        val model = viewModel()
+        model.typeNumber(ruc)
+        lookup.gate = CompletableDeferred()
+        model.onNumberChange(SyntheticIdNumbers.privateRuc(8))
+        model.onEmailChange("customer@example.com")
+
+        model.save()
+
+        val state = model.uiState.first { !it.saving }
+        assertEquals(CustomerFieldError.Required(CustomerField.LEGAL_NAME), state.errors[CustomerField.LEGAL_NAME])
+        assertTrue(state.nameClearedByIdentityChange)
+    }
+
     // --- a failure or a flag never blocks saving (CUST-04, CUST-07) ----------------------------------
 
     @Test

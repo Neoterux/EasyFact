@@ -151,6 +151,26 @@ class AsyncAndAmountAccessibilityTest {
     }
 
     @Test
+    fun customerNameClearedNoticeIsOneStablePoliteNodeWhoseTextAppears() {
+        var state by mutableStateOf(CustomerFormUiState(idType = CustomerIdType.RUC, identification = "9999999999001"))
+        composeRule.setContent { EasyFactTheme { CustomerFormScreen(state = state, actions = CustomerFormActions.None) } }
+        composeRule.waitForIdle()
+        val node = composeRule.onNodeWithTag(CustomerFormTags.NAME_CLEARED_NOTICE)
+        val id = node.fetchSemanticsNode().id
+        assertEquals(LiveRegionMode.Polite, node.fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion))
+        assertTrue(mergedTexts(CustomerFormTags.NAME_CLEARED_NOTICE).isEmpty())
+
+        state = state.copy(nameClearedByIdentityChange = true)
+        composeRule.waitForIdle()
+
+        assertEquals("the node was there before its text", id, composeRule.onNodeWithTag(CustomerFormTags.NAME_CLEARED_NOTICE).fetchSemanticsNode().id)
+        assertTrue(mergedTexts(CustomerFormTags.NAME_CLEARED_NOTICE).any { it.startsWith("Se borró el nombre") })
+        // The field itself is never a live region: it would re-announce on every keystroke.
+        val field = composeRule.onNodeWithTag(CustomerFormTags.NAME, useUnmergedTree = true).fetchSemanticsNode().config
+        assertFalse("the name field is not a live region", field.contains(SemanticsProperties.LiveRegion))
+    }
+
+    @Test
     fun customerSaveLabelIsPoliteWhileSaving() {
         composeRule.setContent {
             EasyFactTheme { CustomerFormScreen(state = CustomerFormUiState(saving = true), actions = CustomerFormActions.None) }
