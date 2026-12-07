@@ -30,6 +30,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -52,6 +64,28 @@ import com.neoterux.easyfact.R
  */
 fun Modifier.fieldError(message: String?): Modifier =
     if (message == null) this else semantics { error(message) }
+
+/**
+ * Makes TAB leave a multi-line text field instead of typing a tab into it. Compose moves focus on TAB only for
+ * single-line fields; a multi-line one inserts the character and keeps focus, a keyboard trap (WCAG 2.1.2) that also
+ * puts tabs into the value. TAB (key down, no CTRL, ALT or META) moves focus to the next control and SHIFT+TAB to the
+ * previous one; the key is consumed so no tab character reaches the field. Other keys, and TAB with CTRL, ALT or META
+ * (which the platform may use for its own navigation), are left alone. For a field that is a single line by nature,
+ * prefer `singleLine = true`, which already behaves this way.
+ */
+fun Modifier.tabMovesFocus(): Modifier = composed {
+    val focusManager = LocalFocusManager.current
+    onPreviewKeyEvent { event ->
+        if (event.type == KeyEventType.KeyDown && event.key == Key.Tab &&
+            !event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed
+        ) {
+            focusManager.moveFocus(if (event.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
+            true
+        } else {
+            false
+        }
+    }
+}
 
 /**
  * A row of read-only pieces (a label and its amount) spoken as one stop instead of one per piece. Not for rows that

@@ -44,6 +44,7 @@ import com.neoterux.easyfact.core.ui.EasyFactPreviews
 import com.neoterux.easyfact.core.ui.EasyFactTheme
 import com.neoterux.easyfact.core.ui.Notice
 import com.neoterux.easyfact.core.ui.NoticeTone
+import com.neoterux.easyfact.core.ui.tabMovesFocus
 import com.neoterux.easyfact.feature.templates.domain.LengthWarning
 import com.neoterux.easyfact.feature.templates.domain.PreviewItem
 import com.neoterux.easyfact.feature.templates.domain.PreviewPart
@@ -152,6 +153,7 @@ private fun ExtraFieldCard(
                 value = field.name,
                 onValueChange = onNameChange,
                 modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
                 label = {
                     Text(
                         text = stringResource(R.string.template_steps_field_name_label),
@@ -169,7 +171,7 @@ private fun ExtraFieldCard(
             OutlinedTextField(
                 value = valueState.shownFor(field.value),
                 onValueChange = { applyTyped(valueState, it, field.value, onValueChange) },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().tabMovesFocus(),
                 label = {
                     Text(
                         text = stringResource(R.string.template_steps_field_value_label),

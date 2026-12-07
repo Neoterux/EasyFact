@@ -65,6 +65,7 @@ import com.neoterux.easyfact.core.ui.NoticeTone
 import com.neoterux.easyfact.core.ui.StatusLabel
 import com.neoterux.easyfact.core.ui.ivaLabel
 import com.neoterux.easyfact.core.ui.ivaLabelKind
+import com.neoterux.easyfact.core.ui.tabMovesFocus
 import com.neoterux.easyfact.feature.templates.domain.IvaChoices
 import com.neoterux.easyfact.feature.templates.domain.LengthWarning
 import com.neoterux.easyfact.feature.templates.domain.PreviewItem
@@ -222,6 +223,7 @@ fun LineTextStep(
             value = codeState.shownFor(code),
             onValueChange = { applyTyped(codeState, it, code, onCodeChange) },
             modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) lastFocused = PatternField.CODE },
+            singleLine = true,
             label = { Text(text = codeLabel) },
             isError = codeError != null,
             supportingText = codeError?.let { { Text(text = stringResource(templateFieldErrorText(it))) } },
@@ -237,7 +239,7 @@ fun LineTextStep(
         OutlinedTextField(
             value = descriptionState.shownFor(description),
             onValueChange = { applyTyped(descriptionState, it, description, onDescriptionChange) },
-            modifier = Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) lastFocused = PatternField.DESCRIPTION },
+            modifier = Modifier.fillMaxWidth().tabMovesFocus().onFocusChanged { if (it.isFocused) lastFocused = PatternField.DESCRIPTION },
             label = { Text(text = descriptionLabel) },
             isError = descriptionError != null,
             supportingText = descriptionError?.let { { Text(text = stringResource(templateFieldErrorText(it))) } },

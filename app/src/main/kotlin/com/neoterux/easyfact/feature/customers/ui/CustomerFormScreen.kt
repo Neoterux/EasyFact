@@ -84,6 +84,7 @@ import com.neoterux.easyfact.core.ui.StatusLabel
 import com.neoterux.easyfact.core.ui.fieldError
 import com.neoterux.easyfact.core.ui.mergedRow
 import com.neoterux.easyfact.core.ui.politeStatus
+import com.neoterux.easyfact.core.ui.tabMovesFocus
 import com.neoterux.easyfact.data.remote.LookupFailure
 import com.neoterux.easyfact.data.remote.RucRecord
 import com.neoterux.easyfact.feature.customers.domain.CustomerField
@@ -317,7 +318,7 @@ private fun CustomerFormFields(state: CustomerFormUiState, actions: CustomerForm
         minLines = 3,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
         keyboardActions = closeKeyboard,
-        modifier = Modifier.fillMaxWidth().fieldError(notesMessage).tracked(requesters.notes).testTag(CustomerFormTags.NOTES),
+        modifier = Modifier.fillMaxWidth().fieldError(notesMessage).tracked(requesters.notes).tabMovesFocus().testTag(CustomerFormTags.NOTES),
     )
 
     if (state.saveFailed) {
