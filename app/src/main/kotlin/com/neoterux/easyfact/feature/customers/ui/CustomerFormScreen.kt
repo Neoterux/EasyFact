@@ -62,6 +62,7 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -663,10 +664,12 @@ private fun LookupBlock(state: CustomerFormUiState, onRetry: () -> Unit) {
                     lookup.record.taxpayerStatus?.let { status ->
                         Text(stringResource(R.string.customer_form_lookup_status, status), style = MaterialTheme.typography.bodyMedium)
                     }
+                    WarningCountLine(state.warnings.size)
                 }
                 is LookupState.Failed -> {
                     StatusLabel(ItemState.NOT_CHECKED, stringResource(R.string.customer_form_lookup_failed))
                     Text(stringResource(lookupFailureText(lookup.reason)), style = MaterialTheme.typography.bodyMedium)
+                    WarningCountLine(state.warnings.size)
                 }
             }
         }
@@ -690,6 +693,20 @@ private fun LookupBlock(state: CustomerFormUiState, onRetry: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/**
+ * One short line inside the status node saying how many taxpayer warnings follow, so a screen reader announces it
+ * with the result instead of leaving the warning notices (which appear silently) unheard. Nothing when there are none.
+ */
+@Composable
+private fun WarningCountLine(count: Int) {
+    if (count > 0) {
+        Text(
+            text = pluralStringResource(R.plurals.customer_form_lookup_warning_count, count, count),
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
 }
 
@@ -754,6 +771,16 @@ private fun CustomerFormLookupFoundWithThreeFlagsPreview() = PreviewHost(
             TaxpayerWarning.Ghost,
             TaxpayerWarning.NonexistentTransactions,
         ),
+    ),
+)
+
+@EasyFactPreviews
+@Composable
+private fun CustomerFormLookupOfflineWithStoredWarningPreview() = PreviewHost(
+    previewFilled.copy(
+        lookup = LookupState.Failed(LookupFailure.OFFLINE),
+        warnings = listOf(TaxpayerWarning.Ghost),
+        warningsCheckedAt = previewDate,
     ),
 )
 

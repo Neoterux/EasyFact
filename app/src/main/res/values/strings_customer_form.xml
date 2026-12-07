@@ -39,6 +39,11 @@
     <!-- Lookup block -->
     <string name="customer_form_lookup_running">Consultando al SRI...</string>
     <string name="customer_form_lookup_found">Datos del SRI - consultado el %1$s</string>
+    <plurals name="customer_form_lookup_warning_count">
+        <item quantity="one">Hay %1$d aviso sobre este contribuyente; revíselo abajo.</item>
+        <item quantity="many">Hay %1$d avisos sobre este contribuyente; revíselos abajo.</item>
+        <item quantity="other">Hay %1$d avisos sobre este contribuyente; revíselos abajo.</item>
+    </plurals>
     <string name="customer_form_lookup_status">Estado en el SRI: %1$s</string>
     <string name="customer_form_lookup_failed">No se pudo consultar el SRI</string>
     <string name="customer_form_lookup_retry">Consultar el RUC de nuevo</string>

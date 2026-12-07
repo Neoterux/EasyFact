@@ -37,6 +37,8 @@ import com.neoterux.easyfact.data.remote.LookupFailure
 import com.neoterux.easyfact.data.remote.RucRecord
 import com.neoterux.easyfact.feature.customers.domain.CustomerIdType
 import com.neoterux.easyfact.feature.customers.domain.LookupState
+import com.neoterux.easyfact.feature.customers.domain.TaxpayerWarning
+import com.neoterux.easyfact.feature.customers.domain.TaxpayerWarnings
 import com.neoterux.easyfact.feature.customers.ui.CustomerFormActions
 import com.neoterux.easyfact.feature.customers.ui.CustomerFormScreen
 import com.neoterux.easyfact.feature.customers.ui.CustomerFormTags
@@ -146,8 +148,67 @@ class AsyncAndAmountAccessibilityTest {
         assertEquals(id, composeRule.onNodeWithTag(CustomerFormTags.LOOKUP_STATUS).fetchSemanticsNode().id)
         val said = mergedTexts(CustomerFormTags.LOOKUP_STATUS)
         assertTrue(said.toString(), said.any { it.startsWith("No se pudo consultar") } && said.any { it.startsWith("Sin conexión") })
+        assertTrue("no warnings, so no count line: $said", said.none { it.startsWith("Hay ") })
         // The retry button is its own stop, outside the status.
         composeRule.onNodeWithTag(CustomerFormTags.LOOKUP_RETRY).assertExists()
+    }
+
+    @Test
+    fun customerLookupStatusAlsoSaysHowManyWarningsFollowSoTheyAreAnnouncedWithTheResult() {
+        var state by mutableStateOf(CustomerFormUiState(idType = CustomerIdType.RUC, identification = "9999999999001"))
+        composeRule.setContent { EasyFactTheme { CustomerFormScreen(state = state, actions = CustomerFormActions.None) } }
+        state = state.copy(lookup = LookupState.Running("9999999999001"))
+        composeRule.waitForIdle()
+        val id = composeRule.onNodeWithTag(CustomerFormTags.LOOKUP_STATUS).fetchSemanticsNode().id
+
+        val ghost = record.copy(ghostFlag = "SI")
+        val checkedAt = Instant.parse("2026-10-05T15:00:00Z")
+        state = state.copy(lookup = LookupState.Found(ghost, checkedAt), warnings = listOf(TaxpayerWarning.Ghost), warningsCheckedAt = checkedAt)
+        composeRule.waitForIdle()
+
+        assertEquals("the same node, so the text change is announced", id, composeRule.onNodeWithTag(CustomerFormTags.LOOKUP_STATUS).fetchSemanticsNode().id)
+        val said = mergedTexts(CustomerFormTags.LOOKUP_STATUS)
+        assertTrue(said.toString(), said.any { it.startsWith("Hay 1 aviso sobre este contribuyente") })
+    }
+
+    @Test
+    fun customerLookupStatusSaysHowManyStoredWarningsFollowWhenTheRefreshFails() {
+        var state by mutableStateOf(CustomerFormUiState(idType = CustomerIdType.RUC, identification = "9999999999001"))
+        composeRule.setContent { EasyFactTheme { CustomerFormScreen(state = state, actions = CustomerFormActions.None) } }
+        state = state.copy(lookup = LookupState.Running("9999999999001"))
+        composeRule.waitForIdle()
+        val id = composeRule.onNodeWithTag(CustomerFormTags.LOOKUP_STATUS).fetchSemanticsNode().id
+
+        state = state.copy(
+            lookup = LookupState.Failed(LookupFailure.OFFLINE),
+            warnings = listOf(TaxpayerWarning.Ghost),
+            warningsCheckedAt = Instant.parse("2026-10-05T15:00:00Z"),
+        )
+        composeRule.waitForIdle()
+
+        assertEquals(id, composeRule.onNodeWithTag(CustomerFormTags.LOOKUP_STATUS).fetchSemanticsNode().id)
+        val said = mergedTexts(CustomerFormTags.LOOKUP_STATUS)
+        assertTrue(said.toString(), said.any { it.startsWith("Hay 1 aviso sobre este contribuyente") })
+    }
+
+    @Test
+    fun customerLookupStatusCountsEveryWarningIncludingTheStatusOne() {
+        var state by mutableStateOf(CustomerFormUiState(idType = CustomerIdType.RUC, identification = "9999999999001"))
+        composeRule.setContent { EasyFactTheme { CustomerFormScreen(state = state, actions = CustomerFormActions.None) } }
+        state = state.copy(lookup = LookupState.Running("9999999999001"))
+        composeRule.waitForIdle()
+        val id = composeRule.onNodeWithTag(CustomerFormTags.LOOKUP_STATUS).fetchSemanticsNode().id
+
+        val flagged = record.copy(taxpayerStatus = "SUSPENDIDO", ghostFlag = "SI")
+        val checkedAt = Instant.parse("2026-10-05T15:00:00Z")
+        val warnings = TaxpayerWarnings.warningsFor(flagged.taxpayerStatus, flagged.ghostFlag, flagged.nonexistentTransactionsFlag)
+        assertEquals(2, warnings.size)
+        state = state.copy(lookup = LookupState.Found(flagged, checkedAt), warnings = warnings, warningsCheckedAt = checkedAt)
+        composeRule.waitForIdle()
+
+        assertEquals(id, composeRule.onNodeWithTag(CustomerFormTags.LOOKUP_STATUS).fetchSemanticsNode().id)
+        val said = mergedTexts(CustomerFormTags.LOOKUP_STATUS)
+        assertTrue(said.toString(), said.any { it.startsWith("Hay 2 avisos") })
     }
 
     @Test
