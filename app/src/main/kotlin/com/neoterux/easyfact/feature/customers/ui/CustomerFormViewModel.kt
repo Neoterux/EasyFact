@@ -429,8 +429,8 @@ class CustomerFormViewModel internal constructor(
                         customer.identification,
                         null,
                         TaxpayerWarnings.cleanLookupText(it.status),
-                        TaxpayerWarnings.cleanLookupText(it.ghostFlag),
-                        TaxpayerWarnings.cleanLookupText(it.nonexistentFlag),
+                        TaxpayerWarnings.normaliseFlag(it.ghostFlag),
+                        TaxpayerWarnings.normaliseFlag(it.nonexistentFlag),
                     ),
                     it.checkedAt,
                 )

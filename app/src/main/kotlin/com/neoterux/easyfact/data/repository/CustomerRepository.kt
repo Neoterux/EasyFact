@@ -219,8 +219,8 @@ class CustomerRepository @Inject constructor(
         val updated = db.customerDao().updateLookup(
             id = id,
             status = storableLookupText(record.taxpayerStatus),
-            ghost = storableLookupText(record.ghostFlag),
-            nonexistent = storableLookupText(record.nonexistentTransactionsFlag),
+            ghost = TaxpayerWarnings.normaliseFlag(record.ghostFlag),
+            nonexistent = TaxpayerWarnings.normaliseFlag(record.nonexistentTransactionsFlag),
             checkedAt = checkedAt.toEpochMilli(),
         )
         return if (updated == 0) Outcome.Err(CustomerSaveError.NotFound) else Outcome.Ok(Unit)

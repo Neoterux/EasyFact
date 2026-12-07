@@ -26,6 +26,9 @@ import com.neoterux.easyfact.feature.customers.domain.CustomerFieldError
 import com.neoterux.easyfact.feature.customers.domain.CustomerIdType
 import com.neoterux.easyfact.feature.customers.domain.CustomerInput
 import com.neoterux.easyfact.feature.customers.domain.CustomerSaveError
+import com.neoterux.easyfact.feature.customers.domain.TaxpayerWarning
+import com.neoterux.easyfact.feature.customers.domain.TaxpayerWarnings
+import com.neoterux.easyfact.data.remote.RucRecord
 import com.neoterux.easyfact.invoicing.identification.IdentificationVerdict
 import com.neoterux.easyfact.invoicing.result.Outcome
 import com.neoterux.easyfact.testing.SyntheticIdNumbers
@@ -217,6 +220,21 @@ class CustomerStoreTest {
 
         assertEquals(listOf(listOf("billing@example.com")), all.map { it.extraEmails })
         assertFalse(all.single().builtIn)
+    }
+
+    @Test
+    fun anAnomalousFlagIsStoredAsTheAnomalousConstantAndStillWarns() = runTest {
+        val id = saved(input())
+
+        repository.recordLookup(id, RucRecord(ruc, null, "ACTIVO", "N\u0007O", "\u200B"), Instant.parse("2026-01-10T12:00:00Z"))
+
+        val lookup = repository.observe(id).first()!!.lookup!!
+        assertEquals(TaxpayerWarnings.ANOMALOUS_FLAG, lookup.ghostFlag)
+        assertEquals(TaxpayerWarnings.ANOMALOUS_FLAG, lookup.nonexistentFlag)
+        assertEquals(
+            listOf(TaxpayerWarning.Ghost, TaxpayerWarning.NonexistentTransactions),
+            TaxpayerWarnings.warningsFor(lookup.status, lookup.ghostFlag, lookup.nonexistentFlag),
+        )
     }
 
     @Test

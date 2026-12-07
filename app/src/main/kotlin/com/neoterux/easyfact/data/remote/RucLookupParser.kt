@@ -38,8 +38,10 @@ import kotlinx.serialization.json.JsonPrimitive
  *
  * A record is selected by exact equality of its `numeroRuc` with the queried RUC (D-31). A field that is
  * absent, JSON `null` or blank after trimming is read as absent, which collapses the three "no value" shapes
- * the endpoint is known to use into one. The status and both flags are cleaned and capped here, at the trust boundary, with
- * [TaxpayerWarnings.cleanLookupText]; other values are verbatim.
+ * the endpoint is known to use into one. The two flags are the exception: they are read untrimmed and only
+ * [TaxpayerWarnings.normaliseFlag] decides whether they are absent. At this trust boundary the status is cleaned and capped with
+ * [TaxpayerWarnings.cleanLookupText], and both flags are read untrimmed and normalised with
+ * [TaxpayerWarnings.normaliseFlag], so an anomalous flag warns; other values are verbatim.
  */
 object RucLookupParser {
 
@@ -71,8 +73,8 @@ object RucLookupParser {
                 ruc = queriedRuc,
                 legalName = record.text(KEY_LEGAL_NAME),
                 taxpayerStatus = TaxpayerWarnings.cleanLookupText(record.text(KEY_STATUS)),
-                ghostFlag = TaxpayerWarnings.cleanLookupText(record.text(KEY_GHOST)),
-                nonexistentTransactionsFlag = TaxpayerWarnings.cleanLookupText(record.text(KEY_NONEXISTENT)),
+                ghostFlag = TaxpayerWarnings.normaliseFlag(record.text(KEY_GHOST, trim = false)),
+                nonexistentTransactionsFlag = TaxpayerWarnings.normaliseFlag(record.text(KEY_NONEXISTENT, trim = false)),
             ),
         )
     }
@@ -112,7 +114,7 @@ object RucLookupParser {
         return false
     }
 
-    /** The primitive [key] as text, or `null` when absent, JSON null, not a primitive, or blank after trimming. */
+    /** The primitive [key] as text, or `null` when absent, JSON null, not a primitive, or empty (blank after trimming when [trim] is true). */
     private fun JsonObject.text(key: String, trim: Boolean = true): String? {
         val element: JsonElement = this[key] ?: return null
         if (element is JsonNull || element !is JsonPrimitive) return null

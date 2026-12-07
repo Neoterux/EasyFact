@@ -31,6 +31,7 @@ import com.neoterux.easyfact.feature.customers.domain.CustomerIdType
 import com.neoterux.easyfact.feature.customers.domain.CustomerInput
 import com.neoterux.easyfact.feature.customers.domain.CustomerSaveError
 import com.neoterux.easyfact.feature.customers.domain.TaxpayerLookup
+import com.neoterux.easyfact.feature.customers.domain.TaxpayerWarnings
 import com.neoterux.easyfact.invoicing.result.Outcome
 import com.neoterux.easyfact.testing.SyntheticIdNumbers
 import java.time.Clock
@@ -233,14 +234,17 @@ class CustomerArchiveTest {
     }
 
     @Test
-    fun recordLookupStoresCleanedFlagsAndStatus() = runTest {
+    fun recordLookupStoresCleanedStatusAndAnomalousFlags() = runTest {
         val repository = repositoryAt(october5)
         val id = newCustomer(repository)
         val at = Instant.parse("2026-10-01T10:00:00Z")
 
         repository.recordLookup(id, RucRecord("ruc", null, "SUS\u202EPENDIDO", "N\u0007O", "\uDB40\uDC01S\u200BI"), at)
 
-        assertEquals(TaxpayerLookup("SUSPENDIDO", "NO", "SI", at), repository.observe(id).first()!!.lookup)
+        assertEquals(
+            TaxpayerLookup("SUSPENDIDO", TaxpayerWarnings.ANOMALOUS_FLAG, TaxpayerWarnings.ANOMALOUS_FLAG, at),
+            repository.observe(id).first()!!.lookup,
+        )
     }
 
     @Test

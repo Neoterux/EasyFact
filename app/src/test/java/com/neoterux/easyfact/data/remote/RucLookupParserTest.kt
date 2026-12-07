@@ -17,6 +17,8 @@
 
 package com.neoterux.easyfact.data.remote
 
+import com.neoterux.easyfact.feature.customers.domain.TaxpayerWarning
+import com.neoterux.easyfact.feature.customers.domain.TaxpayerWarnings
 import com.neoterux.easyfact.testing.SyntheticIdNumbers
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -146,13 +148,13 @@ class RucLookupParserTest {
     }
 
     @Test
-    fun aBooleanFlagIsReturnedAsItsJsonText() {
+    fun aBooleanOrNumericFlagIsReadAsAnomalous() {
         val body = """[{"numeroRuc":"$ruc","contribuyenteFantasma":true,"transaccionesInexistente":0}]"""
 
         val record = foundRecord(parse(body))
 
-        assertEquals("true", record.ghostFlag)
-        assertEquals("0", record.nonexistentTransactionsFlag)
+        assertEquals(TaxpayerWarnings.ANOMALOUS_FLAG, record.ghostFlag)
+        assertEquals(TaxpayerWarnings.ANOMALOUS_FLAG, record.nonexistentTransactionsFlag)
     }
 
     @Test
@@ -190,7 +192,29 @@ class RucLookupParserTest {
         val record = foundRecord(parse(body))
 
         assertEquals("X".repeat(200), record.taxpayerStatus)
-        assertEquals("NO", record.ghostFlag)
+        assertEquals(TaxpayerWarnings.ANOMALOUS_FLAG, record.ghostFlag)
+        assertEquals(TaxpayerWarnings.ANOMALOUS_FLAG, record.nonexistentTransactionsFlag)
+    }
+
+    @Test
+    fun aFlagWithAControlCharacterInsideProducesAWarning() {
+        val body = """[{"numeroRuc":"$ruc","contribuyenteFantasma":"N\u0007O","transaccionesInexistente":"NO"}]"""
+
+        val record = foundRecord(parse(body))
+
+        assertEquals(
+            listOf(TaxpayerWarning.Ghost),
+            TaxpayerWarnings.warningsFor(null, record.ghostFlag, record.nonexistentTransactionsFlag),
+        )
+    }
+
+    @Test
+    fun aFlagOfOnlyANonBreakingSpaceProducesAWarning() {
+        val body = """[{"numeroRuc":"$ruc","contribuyenteFantasma":"\u00A0","transaccionesInexistente":" NO "}]"""
+
+        val record = foundRecord(parse(body))
+
+        assertEquals(TaxpayerWarnings.ANOMALOUS_FLAG, record.ghostFlag)
         assertEquals("NO", record.nonexistentTransactionsFlag)
     }
 }

@@ -50,9 +50,35 @@ object TaxpayerWarnings {
     const val MAX_LOOKUP_TEXT = 200
 
     private const val CLEAR_FLAG = "NO"
+    private const val SET_FLAG = "SI"
 
     /**
-     * Makes a string from the untrusted SRI lookup safe to show and to store: tab, CR and LF become spaces, every
+     * What a taxpayer flag becomes when the SRI sent anything other than a clean `SI` or `NO`. It is plain
+     * ASCII (no control or format characters), short, never blank and never `NO`, so it is safe to store and
+     * show and always reads as a warning. It is a marker, not a translation of what the SRI wrote.
+     */
+    const val ANOMALOUS_FLAG = "UNEXPECTED"
+
+    /**
+     * The one cleaning rule for a taxpayer flag, shared by the parser, the store and the form so a fresh lookup
+     * and a stored row give the same warnings. Absent, empty or only ASCII whitespace (space, tab, CR, LF) is
+     * `null`; a value that, with ASCII whitespace trimmed, is exactly `SI` or `NO` ignoring case is returned
+     * trimmed; anything else, including a value hiding a control or format character or made only of invisible or
+     * non-ASCII space characters (NBSP, line separator, ideographic space), becomes [ANOMALOUS_FLAG] so it is
+     * never guessed into a clear reading. Status text uses [cleanLookupText] instead.
+     */
+    fun normaliseFlag(raw: String?): String? {
+        val trimmed = raw?.trim { it == ' ' || it == '\t' || it == '\r' || it == '\n' } ?: return null
+        if (trimmed.isEmpty()) return null
+        return if (trimmed.equals(CLEAR_FLAG, ignoreCase = true) || trimmed.equals(SET_FLAG, ignoreCase = true)) {
+            trimmed
+        } else {
+            ANOMALOUS_FLAG
+        }
+    }
+
+    /**
+     * Makes a string from the untrusted SRI lookup safe to show and to store: tab, CR, LF and the line and paragraph separators (U+2028, U+2029) become spaces, every
      * other control character and every format character (bidirectional overrides, zero-width space, byte-order
      * mark) is dropped, leading whitespace is skipped so it never eats into the cap, the text is cut at
      * [MAX_LOOKUP_TEXT] without splitting a surrogate pair, then trailing whitespace is trimmed.
@@ -66,7 +92,7 @@ object TaxpayerWarnings {
             val cp = raw.codePointAt(i)
             i += Character.charCount(cp)
             when {
-                cp == '\t'.code || cp == '\r'.code || cp == '\n'.code ->
+                cp == '\t'.code || cp == '\r'.code || cp == '\n'.code || cp == 0x2028 || cp == 0x2029 ->
                     if (out.isNotEmpty()) out.append(' ')
                 Character.isISOControl(cp) || Character.getType(cp) == Character.FORMAT.toInt() -> Unit
                 out.isEmpty() && (Character.isWhitespace(cp) || Character.isSpaceChar(cp)) -> Unit
@@ -83,8 +109,8 @@ object TaxpayerWarnings {
      *
      * A status is a warning when, trimmed, it is not [ACTIVE_STATUS] ignoring case;
      * the status is first passed through [cleanLookupText]; an absent or blank status
-     * says nothing and warns of nothing. A flag is clear only when absent, blank or `NO` ignoring case; any
-     * other value warns, which tolerates a wire format that is not exactly `SI` and `NO`.
+     * says nothing and warns of nothing. A flag is clear only when [normaliseFlag] gives `null` or `NO` ignoring case; any
+     * other value, including an anomalous one, warns.
      */
     fun warningsFor(status: String?, ghostFlag: String?, nonexistentFlag: String?): List<TaxpayerWarning> {
         val warnings = mutableListOf<TaxpayerWarning>()
@@ -97,5 +123,5 @@ object TaxpayerWarnings {
         return warnings
     }
 
-    private fun isClear(flag: String?) = flag.isNullOrBlank() || flag.trim().equals(CLEAR_FLAG, ignoreCase = true)
+    private fun isClear(flag: String?) = normaliseFlag(flag).let { it == null || it.equals(CLEAR_FLAG, ignoreCase = true) }
 }

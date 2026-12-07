@@ -449,6 +449,28 @@ class CustomerFormViewModelTest {
         assertEquals("SI", storedCustomers().single().lookup?.ghostFlag)
     }
 
+    @Test
+    fun anAnomalousFlagFromTheLookupWarnsOnThePrefillAndAfterReopening() = runTest {
+        lookup.answer = found(ghost = "N\u0007O")
+        val model = viewModel()
+        val events = eventsOf(model)
+
+        model.typeNumber(ruc)
+
+        assertEquals(listOf(TaxpayerWarning.Ghost), model.uiState.value.warnings)
+
+        model.onEmailChange("customer@example.com")
+        model.save()
+        assertEquals(CustomerFormEvent.Saved, events.receive())
+        val id = storedCustomers().single().id
+
+        lookup.answer = { LookupResult.Failed(LookupFailure.NO_ANSWER) }
+        val reopened = viewModel(CustomerFormTarget(id))
+        reopened.uiState.first { it.lookup is LookupState.Failed }
+
+        assertEquals(listOf(TaxpayerWarning.Ghost), reopened.uiState.value.warnings)
+    }
+
     // --- refresh on open (D-18) ----------------------------------------------------------------------
 
     @Test

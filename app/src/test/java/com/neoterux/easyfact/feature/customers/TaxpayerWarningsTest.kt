@@ -149,4 +149,58 @@ class TaxpayerWarningsTest {
     fun leadingWhitespaceMixedWithFormatAndControlCharsDoesNotCountTowardTheCap() {
         assertEquals("ACTIVO", TaxpayerWarnings.cleanLookupText("\u200B" + " ".repeat(250) + "\u0000ACTIVO"))
     }
+
+    @Test
+    fun normaliseFlagKeepsOnlyAbsenceAndACleanSiOrNo() {
+        assertEquals(null, TaxpayerWarnings.normaliseFlag(null))
+        assertEquals(null, TaxpayerWarnings.normaliseFlag("  "))
+        assertEquals("NO", TaxpayerWarnings.normaliseFlag("NO "))
+        assertEquals("si", TaxpayerWarnings.normaliseFlag("si"))
+        assertEquals("SI", TaxpayerWarnings.normaliseFlag(" SI"))
+    }
+
+    @Test
+    fun normaliseFlagTurnsAnythingUnexpectedIntoTheAnomalousConstant() {
+        val anomalous = TaxpayerWarnings.ANOMALOUS_FLAG
+        assertEquals(anomalous, TaxpayerWarnings.normaliseFlag("N\u0007O"))
+        assertEquals(anomalous, TaxpayerWarnings.normaliseFlag("\u200B"))
+        assertEquals(anomalous, TaxpayerWarnings.normaliseFlag("N\u200BO"))
+        assertEquals(anomalous, TaxpayerWarnings.normaliseFlag("true"))
+    }
+
+    @Test
+    fun theAnomalousConstantIsSafeAndNeverReadsAsClear() {
+        val c = TaxpayerWarnings.ANOMALOUS_FLAG
+        assertEquals(c, TaxpayerWarnings.cleanLookupText(c))
+        assertEquals(c, TaxpayerWarnings.normaliseFlag(c))
+        assertEquals(
+            listOf(TaxpayerWarning.Ghost, TaxpayerWarning.NonexistentTransactions),
+            warnings(null, c, c),
+        )
+    }
+
+    @Test
+    fun anAnomalousFlagWarnsEvenWhenItIsOnlyInvisibleOrHasAControlInside() {
+        assertEquals(listOf(TaxpayerWarning.Ghost), warnings(null, "N\u0007O", "NO"))
+        assertEquals(listOf(TaxpayerWarning.NonexistentTransactions), warnings(null, "NO", "\u200B"))
+        assertEquals(emptyList<TaxpayerWarning>(), warnings(null, "NO ", "no"))
+    }
+
+    @Test
+    fun lineAndParagraphSeparatorsInsideAStatusBecomeASpace() {
+        assertEquals("A B C", TaxpayerWarnings.cleanLookupText("A\u2028B\u2029C"))
+        assertEquals("A", TaxpayerWarnings.cleanLookupText("\u2028\u2029A"))
+    }
+
+    @Test
+    fun aFlagOfOnlyNonAsciiSpacesIsAnomalousButAsciiWhitespaceIsAbsent() {
+        val anomalous = TaxpayerWarnings.ANOMALOUS_FLAG
+        assertEquals(anomalous, TaxpayerWarnings.normaliseFlag("\u00A0"))
+        assertEquals(anomalous, TaxpayerWarnings.normaliseFlag("\u2028"))
+        assertEquals(anomalous, TaxpayerWarnings.normaliseFlag("\u3000"))
+        assertEquals(anomalous, TaxpayerWarnings.normaliseFlag("NO\u2028"))
+        assertEquals(null, TaxpayerWarnings.normaliseFlag(" \t\r\n"))
+        assertEquals("NO", TaxpayerWarnings.normaliseFlag("\tNO\r\n"))
+        assertEquals(listOf(TaxpayerWarning.Ghost), TaxpayerWarnings.warningsFor(null, "\u00A0", "NO"))
+    }
 }
